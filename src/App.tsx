@@ -52,16 +52,25 @@ function RouteFallback() {
 function AppRouter() {
   const { path, toast, dismissToast } = useStore();
   const pathname = path.split('?')[0].replace(/\/+$/, '') || '/';
+  const lowerPathname = pathname.toLowerCase();
+  const hashPath =
+    typeof window !== 'undefined'
+      ? window.location.hash.replace(/^#/, '').split('?')[0].replace(/\/+$/, '').toLowerCase()
+      : '';
+  const isAdminRoute =
+    lowerPathname === ADMIN_PORTAL_PATH ||
+    lowerPathname.startsWith(`${ADMIN_PORTAL_PATH}/`) ||
+    hashPath === ADMIN_PORTAL_PATH;
   const isStandaloneShell =
-    pathname === '/supplier' ||
-    pathname.startsWith('/supplier/') ||
-    pathname === ADMIN_PORTAL_PATH ||
-    pathname.startsWith(`${ADMIN_PORTAL_PATH}/`);
+    pathname === '/supplier' || pathname.startsWith('/supplier/') || isAdminRoute;
 
   let view = <HomeView />;
   let routeKey = pathname;
 
-  if (pathname.startsWith('/product/')) {
+  if (isAdminRoute) {
+    view = <AdminPortalView />;
+    routeKey = ADMIN_PORTAL_PATH;
+  } else if (pathname.startsWith('/product/')) {
     const slug = decodeURIComponent(pathname.slice('/product/'.length));
     view = <ProductDetailView slug={slug} />;
     routeKey = `/product/${slug}`;
@@ -83,8 +92,6 @@ function AppRouter() {
     view = <SupplierLoginView />;
   } else if (pathname === '/supplier') {
     view = <SupplierPortalView />;
-  } else if (pathname === ADMIN_PORTAL_PATH) {
-    view = <AdminPortalView />;
   }
 
   return (

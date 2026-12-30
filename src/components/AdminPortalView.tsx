@@ -213,9 +213,18 @@ export function AdminPortalView() {
   const handleAdminEmailLogin = async (e: React.FormEvent) => {
     e.preventDefault();
     setLoginError(null);
+    const trimmedEmail = loginEmail.trim();
+    if (!trimmedEmail || !trimmedEmail.includes('@')) {
+      setLoginError('Please enter your administrator email address.');
+      return;
+    }
+    if (!loginPassword) {
+      setLoginError('Please enter your administrator password.');
+      return;
+    }
     setLoginBusy(true);
     try {
-      const signedIn = await loginWithEmail(loginEmail.trim(), loginPassword);
+      const signedIn = await loginWithEmail(trimmedEmail, loginPassword);
       if (signedIn.role !== 'admin') {
         setLoginError('This account does not have administrator privileges.');
       }
