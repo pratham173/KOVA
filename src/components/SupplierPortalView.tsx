@@ -1,4 +1,4 @@
-import React, { useCallback, useEffect, useMemo, useState } from 'react';
+import React, { useCallback, useEffect, useMemo, useRef, useState } from 'react';
 import {
   AlertCircle,
   ArrowUpRight,
@@ -100,39 +100,75 @@ export function SupplierPortalView() {
     payoutNote: '',
   });
   const [savingProfile, setSavingProfile] = useState(false);
+  const previousStatusRef = useRef<Map<number, string> | null>(null);
 
-  const loadWorkspace = useCallback(async () => {
-    setLoading(true);
-    setError(null);
-    try {
-      const [overviewRes, profileRes, productsRes, categoriesRes, ordersRes] = await Promise.all([
-        apiFetch<{ stats: SupplierOverviewStats }>('/api/supplier/overview'),
-        apiFetch<{ supplier: SupplierProfile }>('/api/supplier/profile'),
-        apiFetch<{ products: SupplierProduct[] }>('/api/supplier/products'),
-        apiFetch<{ categories: Pick<Category, 'id' | 'name' | 'slug'>[] }>(
-          '/api/supplier/categories'
-        ),
-        apiFetch<{ rows: SupplierDemandRow[] }>('/api/supplier/orders'),
-      ]);
-      setStats(overviewRes.stats);
-      setProfile(profileRes.supplier);
-      setProfileDraft({
-        companyName: profileRes.supplier.companyName || '',
-        contactName: profileRes.supplier.contactName || '',
-        phone: profileRes.supplier.phone || '',
-        gstNumber: profileRes.supplier.gstNumber || '',
-        warehouseCity: profileRes.supplier.warehouseCity || '',
-        payoutNote: profileRes.supplier.payoutNote || '',
-      });
-      setProducts(productsRes.products);
-      setCategories(categoriesRes.categories);
-      setDemandRows(ordersRes.rows);
-    } catch (err: any) {
-      setError(err.message || 'Unable to load supplier workspace.');
-    } finally {
-      setLoading(false);
-    }
-  }, []);
+  const loadWorkspace = useCallback(
+    async (opts?: { silent?: boolean }) => {
+      const silent = Boolean(opts?.silent);
+      if (!silent) {
+        setLoading(true);
+        setError(null);
+      }
+      try {
+        const [overviewRes, profileRes, productsRes, categoriesRes, ordersRes] = await Promise.all([
+          apiFetch<{ stats: SupplierOverviewStats }>('/api/supplier/overview'),
+          apiFetch<{ supplier: SupplierProfile }>('/api/supplier/profile'),
+          apiFetch<{ products: SupplierProduct[] }>('/api/supplier/products'),
+          apiFetch<{ categories: Pick<Category, 'id' | 'name' | 'slug'>[] }>(
+            '/api/supplier/categories'
+          ),
+          apiFetch<{ rows: SupplierDemandRow[] }>('/api/supplier/orders'),
+        ]);
+        setStats(overviewRes.stats);
+        setProfile(profileRes.supplier);
+        if (!silent) {
+          setProfileDraft({
+            companyName: profileRes.supplier.companyName || '',
+            contactName: profileRes.supplier.contactName || '',
+            phone: profileRes.supplier.phone || '',
+            gstNumber: profileRes.supplier.gstNumber || '',
+            warehouseCity: profileRes.supplier.warehouseCity || '',
+            payoutNote: profileRes.supplier.payoutNote || '',
+          });
+        }
+
+        // Notify supplier immediately when an admin approves/lists/reviews a product
+        const prevMap = previousStatusRef.current;
+        if (prevMap) {
+          for (const item of productsRes.products) {
+            const prevStatus = prevMap.get(item.id);
+            if (prevStatus && prevStatus !== item.status) {
+              if (item.status === 'listed') {
+                showToast(`${item.sku} has been approved and listed live!`, 'success');
+              } else if (item.status === 'approved') {
+                showToast(`${item.sku} has been approved.`, 'success');
+              } else if (item.status === 'changes_requested') {
+                showToast(`${item.sku} needs revisions — check feedback note.`, 'error');
+              } else if (item.status === 'rejected') {
+                showToast(`${item.sku} was rejected by merchandising.`, 'error');
+              }
+            }
+          }
+        }
+        previousStatusRef.current = new Map(
+          productsRes.products.map((item) => [item.id, item.status])
+        );
+
+        setProducts(productsRes.products);
+        setCategories(categoriesRes.categories);
+        setDemandRows(ordersRes.rows);
+      } catch (err: any) {
+        if (!silent) {
+          setError(err.message || 'Unable to load supplier workspace.');
+        }
+      } finally {
+        if (!silent) {
+          setLoading(false);
+        }
+      }
+    },
+    [showToast]
+  );
 
   useEffect(() => {
     if (!authReady) return;
@@ -141,6 +177,20 @@ export function SupplierPortalView() {
       return;
     }
     loadWorkspace();
+
+    const syncSilently = () => {
+      if (document.visibilityState === 'visible') {
+        loadWorkspace({ silent: true });
+      }
+    };
+    const interval = window.setInterval(syncSilently, 3000);
+    window.addEventListener('focus', syncSilently);
+    document.addEventListener('visibilitychange', syncSilently);
+    return () => {
+      window.clearInterval(interval);
+      window.removeEventListener('focus', syncSilently);
+      document.removeEventListener('visibilitychange', syncSilently);
+    };
   }, [authReady, loadWorkspace, navigate, user]);
 
   const filteredListings = useMemo(() => {

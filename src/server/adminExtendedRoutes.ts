@@ -279,6 +279,47 @@ adminExtendedRouter.patch('/suppliers/:id', async (req, res) => {
   }
 });
 
+adminExtendedRouter.delete('/suppliers/:id', async (req, res) => {
+  const id = Number(req.params.id);
+  if (!Number.isInteger(id) || id <= 0) {
+    res.status(400).json({ error: 'Invalid supplier ID.' });
+    return;
+  }
+
+  try {
+    const [existing] = await db.select().from(suppliers).where(eq(suppliers.id, id)).limit(1);
+    if (!existing) {
+      res.status(404).json({ error: 'Supplier not found.' });
+      return;
+    }
+
+    await db.transaction(async (tx) => {
+      await tx.update(products).set({ supplierId: null }).where(eq(products.supplierId, id));
+      await tx.delete(suppliers).where(eq(suppliers.id, id));
+      // Demote user back to customer if no orders block deletion, or delete if clean supplier account
+      const userOrders = await tx
+        .select({ value: count() })
+        .from(orders)
+        .where(eq(orders.userId, existing.userId));
+      if (Number(userOrders[0]?.value || 0) === 0) {
+        await tx
+          .delete(users)
+          .where(sql`${users.id} = ${existing.userId} AND ${users.role} = 'supplier'`);
+      } else {
+        await tx
+          .update(users)
+          .set({ role: 'customer', updatedAt: new Date() })
+          .where(sql`${users.id} = ${existing.userId} AND ${users.role} = 'supplier'`);
+      }
+    });
+
+    res.json({ deletedId: id });
+  } catch (error) {
+    console.error('DELETE /api/admin/suppliers/:id failed:', error);
+    res.status(500).json({ error: 'Unable to remove supplier account.' });
+  }
+});
+
 adminExtendedRouter.get('/supplier-products', async (_req, res) => {
   try {
     const rows = await db
@@ -356,93 +397,122 @@ adminExtendedRouter.patch('/supplier-products/:id/review', async (req, res) => {
     const finalCategoryId =
       parsed.data.categoryId !== undefined ? parsed.data.categoryId : existing.categoryId;
 
-    let linkedProductId = existing.linkedProductId;
+    const { updated, linkedProductId } = await db.transaction(async (tx) => {
+      let currentLinkedProductId = existing.linkedProductId;
 
-    if (shouldPublishToStore) {
-      const safeImages =
-        Array.isArray(existing.images) && existing.images.length > 0
-          ? existing.images
-          : ['/src/assets/images/hero_kova_collection_1795282144091.jpg'];
+      if (shouldPublishToStore) {
+        const safeImages =
+          Array.isArray(existing.images) && existing.images.length > 0
+            ? existing.images
+            : ['/src/assets/images/hero_kova_collection_1795282144091.jpg'];
 
-      if (linkedProductId) {
-        await db
-          .update(products)
-          .set({
-            categoryId: finalCategoryId,
-            supplierId: existing.supplierId,
-            name: existing.name,
-            summary: existing.summary || existing.name,
-            description: existing.description || existing.summary || existing.name,
-            priceMinor: finalPriceMinor,
-            stock: existing.stock,
-            images: safeImages,
-            materials: existing.materials,
-            dimensions: existing.dimensions,
-            isVisible: true,
-            ...(parsed.data.isFeatured !== undefined
-              ? { isFeatured: parsed.data.isFeatured }
-              : {}),
-            updatedAt: new Date(),
-          })
-          .where(eq(products.id, linkedProductId));
-      } else {
-        const baseSlug = slugify(existing.name) || `item-${existing.id}`;
-        const uniqueSlug = `${baseSlug}-${existing.id}`;
-        const candidateSku = existing.sku.toUpperCase();
-        const existingSkuRows = await db
-          .select({ id: products.id })
-          .from(products)
-          .where(eq(products.sku, candidateSku))
-          .limit(1);
-        const finalSku =
-          existingSkuRows.length > 0 ? `${candidateSku}-S${existing.id}` : candidateSku;
+        if (currentLinkedProductId) {
+          await tx
+            .update(products)
+            .set({
+              categoryId: finalCategoryId,
+              supplierId: existing.supplierId,
+              name: existing.name,
+              summary: existing.summary || existing.name,
+              description: existing.description || existing.summary || existing.name,
+              priceMinor: finalPriceMinor,
+              stock: existing.stock,
+              images: safeImages,
+              materials: existing.materials,
+              dimensions: existing.dimensions,
+              isVisible: true,
+              ...(parsed.data.isFeatured !== undefined
+                ? { isFeatured: parsed.data.isFeatured }
+                : {}),
+              updatedAt: new Date(),
+            })
+            .where(eq(products.id, currentLinkedProductId));
+        } else {
+          const baseSlug = slugify(existing.name) || `item-${existing.id}`;
+          const uniqueSlug = `${baseSlug}-${existing.id}`;
+          const candidateSku = existing.sku.toUpperCase();
+          const existingSkuRows = await tx
+            .select({ id: products.id })
+            .from(products)
+            .where(eq(products.sku, candidateSku))
+            .limit(1);
+          const finalSku =
+            existingSkuRows.length > 0 ? `${candidateSku}-S${existing.id}` : candidateSku;
 
-        const [createdProduct] = await db
-          .insert(products)
-          .values({
-            categoryId: finalCategoryId,
-            supplierId: existing.supplierId,
-            name: existing.name,
-            slug: uniqueSlug,
-            sku: finalSku,
-            summary: existing.summary || existing.name,
-            description: existing.description || existing.summary || existing.name,
-            priceMinor: finalPriceMinor,
-            currency: 'INR',
-            stock: existing.stock,
-            images: safeImages,
-            materials: existing.materials,
-            dimensions: existing.dimensions,
-            isVisible: true,
-            isFeatured: Boolean(parsed.data.isFeatured),
-          })
-          .returning();
+          const [createdProduct] = await tx
+            .insert(products)
+            .values({
+              categoryId: finalCategoryId,
+              supplierId: existing.supplierId,
+              name: existing.name,
+              slug: uniqueSlug,
+              sku: finalSku,
+              summary: existing.summary || existing.name,
+              description: existing.description || existing.summary || existing.name,
+              priceMinor: finalPriceMinor,
+              currency: 'INR',
+              stock: existing.stock,
+              images: safeImages,
+              materials: existing.materials,
+              dimensions: existing.dimensions,
+              isVisible: true,
+              isFeatured: Boolean(parsed.data.isFeatured),
+            })
+            .returning();
 
-        linkedProductId = createdProduct.id;
+          currentLinkedProductId = createdProduct.id;
+        }
       }
-    }
 
-    const [updated] = await db
-      .update(supplierProducts)
-      .set({
-        status: nextStatus,
-        linkedProductId,
-        categoryId: finalCategoryId,
-        approvedPriceMinor:
-          nextStatus === 'approved' || nextStatus === 'listed'
-            ? finalPriceMinor
-            : existing.approvedPriceMinor,
-        adminNote: parsed.data.adminNote,
-        reviewedAt: new Date(),
-        updatedAt: new Date(),
-      })
-      .where(eq(supplierProducts.id, id))
-      .returning();
+      const [updatedRow] = await tx
+        .update(supplierProducts)
+        .set({
+          status: nextStatus,
+          linkedProductId: currentLinkedProductId,
+          categoryId: finalCategoryId,
+          approvedPriceMinor:
+            nextStatus === 'approved' || nextStatus === 'listed'
+              ? finalPriceMinor
+              : existing.approvedPriceMinor,
+          adminNote: parsed.data.adminNote,
+          reviewedAt: new Date(),
+          updatedAt: new Date(),
+        })
+        .where(eq(supplierProducts.id, id))
+        .returning();
+
+      return { updated: updatedRow, linkedProductId: currentLinkedProductId };
+    });
 
     res.json({ submission: updated, publishedProductId: shouldPublishToStore ? linkedProductId : null });
   } catch (error) {
     console.error('PATCH /api/admin/supplier-products/:id/review failed:', error);
     res.status(500).json({ error: 'Unable to process listing review.' });
+  }
+});
+
+adminExtendedRouter.delete('/supplier-products/:id', async (req, res) => {
+  const id = Number(req.params.id);
+  if (!Number.isInteger(id) || id <= 0) {
+    res.status(400).json({ error: 'Invalid submission ID.' });
+    return;
+  }
+
+  try {
+    const [deleted] = await db
+      .delete(supplierProducts)
+      .where(eq(supplierProducts.id, id))
+      .returning({ id: supplierProducts.id });
+
+    if (!deleted) {
+      res.status(404).json({ error: 'Supplier listing not found.' });
+      return;
+    }
+
+    res.json({ deletedId: deleted.id });
+  } catch (error) {
+    console.error('DELETE /api/admin/supplier-products/:id failed:', error);
+    res.status(500).json({ error: 'Unable to delete supplier submission.' });
   }
 });
 
@@ -527,6 +597,40 @@ adminExtendedRouter.patch('/users/:id/role', async (req: AuthRequest, res) => {
   } catch (error) {
     console.error('PATCH /api/admin/users/:id/role failed:', error);
     res.status(500).json({ error: 'Unable to update user role.' });
+  }
+});
+
+adminExtendedRouter.patch('/users/:id/password', async (req, res) => {
+  const id = Number(req.params.id);
+  if (!Number.isInteger(id) || id <= 0) {
+    res.status(400).json({ error: 'Invalid user ID.' });
+    return;
+  }
+
+  const parsed = z
+    .object({ password: z.string().min(8, 'Password must be at least 8 characters.').max(120) })
+    .safeParse(req.body);
+  if (!parsed.success) {
+    res.status(400).json({ error: parsed.error.issues[0]?.message || 'Invalid password.' });
+    return;
+  }
+
+  try {
+    const [updated] = await db
+      .update(users)
+      .set({ passwordHash: hashPassword(parsed.data.password), updatedAt: new Date() })
+      .where(eq(users.id, id))
+      .returning({ id: users.id, email: users.email });
+
+    if (!updated) {
+      res.status(404).json({ error: 'User not found.' });
+      return;
+    }
+
+    res.json({ updated: true, email: updated.email });
+  } catch (error) {
+    console.error('PATCH /api/admin/users/:id/password failed:', error);
+    res.status(500).json({ error: 'Unable to update user password.' });
   }
 });
 

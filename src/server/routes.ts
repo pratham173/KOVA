@@ -1487,13 +1487,21 @@ apiRouter.patch('/admin/orders/:id', requireAdmin, async (req, res) => {
 
   const parsed = z
     .object({
-      fulfilmentStatus: z.string(),
+      fulfilmentStatus: z.string().optional(),
       paymentStatus: z.string().optional(),
       trackingNote: z.string().trim().max(240).optional(),
     })
     .safeParse(req.body);
 
-  if (!parsed.success || !isValidFulfilmentStatus(parsed.data.fulfilmentStatus)) {
+  if (!parsed.success) {
+    res.status(400).json({ error: 'Invalid order update payload.' });
+    return;
+  }
+
+  if (
+    parsed.data.fulfilmentStatus !== undefined &&
+    !isValidFulfilmentStatus(parsed.data.fulfilmentStatus)
+  ) {
     res.status(400).json({ error: 'Invalid fulfilment status.' });
     return;
   }
@@ -1510,20 +1518,22 @@ apiRouter.patch('/admin/orders/:id', requireAdmin, async (req, res) => {
       return;
     }
 
+    const nextFulfilmentStatus = parsed.data.fulfilmentStatus ?? existingOrder.fulfilmentStatus;
+
     // Automatically mark COD orders as paid once delivered unless explicitly overridden
     const nextPaymentStatus =
       parsed.data.paymentStatus !== undefined
         ? parsed.data.paymentStatus
         : existingOrder.paymentMethod === 'cod' &&
             existingOrder.paymentStatus === 'cod_pending' &&
-            parsed.data.fulfilmentStatus === 'delivered'
+            nextFulfilmentStatus === 'delivered'
           ? 'paid'
           : existingOrder.paymentStatus;
 
     const [updated] = await db
       .update(orders)
       .set({
-        fulfilmentStatus: parsed.data.fulfilmentStatus,
+        fulfilmentStatus: nextFulfilmentStatus,
         paymentStatus: nextPaymentStatus,
         ...(parsed.data.trackingNote !== undefined
           ? { trackingNote: parsed.data.trackingNote }

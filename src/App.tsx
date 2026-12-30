@@ -5,6 +5,7 @@ import { StoreProvider, useStore } from './context/StoreContext';
 import { ErrorBoundary } from './components/ErrorBoundary';
 import { Navbar } from './components/Navbar';
 import { HomeView } from './components/HomeView';
+import { ADMIN_PORTAL_PATH } from './lib/adminPath';
 
 const CartView = lazy(() =>
   import('./components/CartView').then((m) => ({ default: m.CartView }))
@@ -54,8 +55,8 @@ function AppRouter() {
   const isStandaloneShell =
     pathname === '/supplier' ||
     pathname.startsWith('/supplier/') ||
-    pathname === '/admin' ||
-    pathname.startsWith('/admin/');
+    pathname === ADMIN_PORTAL_PATH ||
+    pathname.startsWith(`${ADMIN_PORTAL_PATH}/`);
 
   let view = <HomeView />;
   let routeKey = pathname;
@@ -82,7 +83,7 @@ function AppRouter() {
     view = <SupplierLoginView />;
   } else if (pathname === '/supplier') {
     view = <SupplierPortalView />;
-  } else if (pathname === '/admin') {
+  } else if (pathname === ADMIN_PORTAL_PATH) {
     view = <AdminPortalView />;
   }
 

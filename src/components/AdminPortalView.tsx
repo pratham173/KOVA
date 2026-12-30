@@ -2,10 +2,14 @@ import React, { useCallback, useEffect, useState } from 'react';
 import {
   Activity,
   Building2,
+  CheckCircle2,
   CreditCard,
   Download,
+  Eye,
+  EyeOff,
   FolderTree,
   Inbox,
+  KeyRound,
   Lock,
   LogOut,
   Mail,
@@ -19,6 +23,7 @@ import {
   X,
 } from 'lucide-react';
 import { useStore } from '../context/StoreContext';
+import { ADMIN_PORTAL_PATH } from '../lib/adminPath';
 import { apiFetch } from '../lib/api';
 import { formatCurrency } from '../lib/commerce';
 import {
@@ -97,6 +102,7 @@ export function AdminPortalView() {
   // Standalone login gate state
   const [loginEmail, setLoginEmail] = useState('');
   const [loginPassword, setLoginPassword] = useState('');
+  const [showPassword, setShowPassword] = useState(false);
   const [loginError, setLoginError] = useState<string | null>(null);
   const [loginBusy, setLoginBusy] = useState(false);
 
@@ -135,10 +141,22 @@ export function AdminPortalView() {
     gstNumber: '',
   });
   const [supBusy, setSupBusy] = useState(false);
+  const [instantBusyId, setInstantBusyId] = useState<number | null>(null);
 
-  const loadAll = useCallback(async () => {
-    setLoading(true);
-    setLoadError(null);
+  // User password reset modal state
+  const [resetTarget, setResetTarget] = useState<AdminUserSummary | null>(null);
+  const [resetPassword, setResetPassword] = useState('');
+  const [resetBusy, setResetBusy] = useState(false);
+
+  // Tracking note drafts per order ID
+  const [trackingDrafts, setTrackingDrafts] = useState<Record<number, string>>({});
+
+  const loadAll = useCallback(async (opts?: { silent?: boolean }) => {
+    const silent = Boolean(opts?.silent);
+    if (!silent) {
+      setLoading(true);
+      setLoadError(null);
+    }
     try {
       const [
         dashRes,
@@ -171,16 +189,25 @@ export function AdminPortalView() {
       setPayments(payRes.payments);
       setSubscribers(newsRes.subscribers);
     } catch (err: any) {
-      setLoadError(err.message || 'Unable to load control plane data.');
+      if (!silent) {
+        setLoadError(err.message || 'Unable to load control plane data.');
+      }
     } finally {
-      setLoading(false);
+      if (!silent) {
+        setLoading(false);
+      }
     }
   }, []);
 
   useEffect(() => {
-    if (authReady && user?.role === 'admin') {
-      loadAll();
-    }
+    if (!authReady || user?.role !== 'admin') return;
+    loadAll();
+    const interval = window.setInterval(() => {
+      if (document.visibilityState === 'visible') {
+        loadAll({ silent: true });
+      }
+    }, 6000);
+    return () => window.clearInterval(interval);
   }, [authReady, loadAll, user]);
 
   const handleAdminEmailLogin = async (e: React.FormEvent) => {
@@ -252,6 +279,37 @@ export function AdminPortalView() {
       showToast(err.message || 'Review update failed.', 'error');
     } finally {
       setReviewBusy(false);
+    }
+  };
+
+  const instantApproveAndList = async (item: SupplierProduct) => {
+    setInstantBusyId(item.id);
+    try {
+      const approvedPriceMinor = item.approvedPriceMinor ?? item.proposedPriceMinor;
+      await apiFetch(`/api/admin/supplier-products/${item.id}/review`, {
+        method: 'PATCH',
+        body: JSON.stringify({
+          action: 'list_to_store',
+          approvedPriceMinor,
+          adminNote: item.adminNote || 'Approved and published live.',
+        }),
+      });
+      showToast(`${item.sku} approved and published live instantly.`, 'success');
+      await loadAll({ silent: true });
+    } catch (err: any) {
+      showToast(err.message || 'Instant approval failed.', 'error');
+    } finally {
+      setInstantBusyId(null);
+    }
+  };
+
+  const deleteSubmission = async (item: SupplierProduct) => {
+    try {
+      await apiFetch(`/api/admin/supplier-products/${item.id}`, { method: 'DELETE' });
+      showToast(`${item.sku} submission removed.`);
+      await loadAll({ silent: true });
+    } catch (err: any) {
+      showToast(err.message || 'Unable to remove submission.', 'error');
     }
   };
 
@@ -330,6 +388,39 @@ export function AdminPortalView() {
     }
   };
 
+  const deleteSupplier = async (s: AdminSupplierSummary) => {
+    try {
+      await apiFetch(`/api/admin/suppliers/${s.id}`, { method: 'DELETE' });
+      showToast(`${s.companyName} removed.`);
+      await loadAll({ silent: true });
+    } catch (err: any) {
+      showToast(err.message || 'Unable to remove supplier.', 'error');
+    }
+  };
+
+  const handleResetUserPassword = async (e: React.FormEvent) => {
+    e.preventDefault();
+    if (!resetTarget) return;
+    if (resetPassword.length < 8) {
+      showToast('Password must be at least 8 characters.', 'error');
+      return;
+    }
+    setResetBusy(true);
+    try {
+      await apiFetch(`/api/admin/users/${resetTarget.id}/password`, {
+        method: 'PATCH',
+        body: JSON.stringify({ password: resetPassword }),
+      });
+      showToast(`Password updated for ${resetTarget.email}.`, 'success');
+      setResetTarget(null);
+      setResetPassword('');
+    } catch (err: any) {
+      showToast(err.message || 'Unable to reset password.', 'error');
+    } finally {
+      setResetBusy(false);
+    }
+  };
+
   const deleteSubscriber = async (id: number) => {
     try {
       await apiFetch(`/api/admin/newsletter/${id}`, { method: 'DELETE' });
@@ -391,10 +482,13 @@ export function AdminPortalView() {
             <div className="flex-1 h-px bg-[#242936]" />
           </div>
 
-          <form onSubmit={handleAdminEmailLogin} className="space-y-3.5">
+          <form onSubmit={handleAdminEmailLogin} noValidate className="space-y-3.5">
             <div>
-              <label className="block text-[11px] font-mono text-[#94A3B8] mb-1">Email</label>
+              <label htmlFor="admin-email" className="block text-[11px] font-mono text-[#94A3B8] mb-1">
+                Email
+              </label>
               <input
+                id="admin-email"
                 type="email"
                 required
                 autoComplete="email"
@@ -404,15 +498,28 @@ export function AdminPortalView() {
               />
             </div>
             <div>
-              <label className="block text-[11px] font-mono text-[#94A3B8] mb-1">Password</label>
-              <input
-                type="password"
-                required
-                autoComplete="current-password"
-                value={loginPassword}
-                onChange={(e) => setLoginPassword(e.target.value)}
-                className={INPUT}
-              />
+              <label htmlFor="admin-password" className="block text-[11px] font-mono text-[#94A3B8] mb-1">
+                Password
+              </label>
+              <div className="relative">
+                <input
+                  id="admin-password"
+                  type={showPassword ? 'text' : 'password'}
+                  required
+                  autoComplete="current-password"
+                  value={loginPassword}
+                  onChange={(e) => setLoginPassword(e.target.value)}
+                  className={`${INPUT} pr-9`}
+                />
+                <button
+                  type="button"
+                  onClick={() => setShowPassword((prev) => !prev)}
+                  aria-label={showPassword ? 'Hide password' : 'Show password'}
+                  className="absolute right-0 top-0 h-9 w-9 flex items-center justify-center text-[#64748B] hover:text-white cursor-pointer"
+                >
+                  {showPassword ? <EyeOff className="w-3.5 h-3.5" /> : <Eye className="w-3.5 h-3.5" />}
+                </button>
+              </div>
             </div>
             <button
               type="submit"
@@ -426,7 +533,7 @@ export function AdminPortalView() {
           {user && user.role !== 'admin' && (
             <button
               type="button"
-              onClick={() => logout('/admin')}
+              onClick={() => logout(ADMIN_PORTAL_PATH)}
               className="mt-4 w-full h-8 text-[11px] font-mono text-[#94A3B8] hover:text-white cursor-pointer"
             >
               Sign out of {user.email}
@@ -497,7 +604,7 @@ export function AdminPortalView() {
       <div className="p-3 border-t border-[#1E2330]">
         <button
           type="button"
-          onClick={() => logout('/admin')}
+          onClick={() => logout(ADMIN_PORTAL_PATH)}
           className="w-full h-8 px-2.5 rounded-[2px] flex items-center gap-2 text-xs text-[#94A3B8] hover:text-[#F87171] hover:bg-[#161B26] cursor-pointer"
         >
           <LogOut className="w-3.5 h-3.5" />
@@ -540,7 +647,7 @@ export function AdminPortalView() {
 
           <button
             type="button"
-            onClick={loadAll}
+            onClick={() => loadAll()}
             disabled={loading}
             className="h-8 px-3 rounded-[2px] border border-[#2A3040] text-[11px] font-mono text-[#CBD5E1] inline-flex items-center gap-1.5 hover:bg-[#191D28] cursor-pointer disabled:opacity-50"
           >
@@ -616,13 +723,24 @@ export function AdminPortalView() {
                               {item.supplierCompany} · {item.sku}
                             </p>
                           </div>
-                          <button
-                            type="button"
-                            onClick={() => openReviewModal(item)}
-                            className="h-7 px-2.5 rounded-[2px] bg-[#2563EB] text-white text-[11px] font-semibold cursor-pointer"
-                          >
-                            Review
-                          </button>
+                          <div className="flex items-center gap-1.5 shrink-0">
+                            <button
+                              type="button"
+                              disabled={instantBusyId === item.id}
+                              onClick={() => instantApproveAndList(item)}
+                              className="h-7 px-2.5 rounded-[2px] bg-[#16A34A] hover:bg-[#15803D] text-white text-[11px] font-semibold inline-flex items-center gap-1 cursor-pointer disabled:opacity-50"
+                            >
+                              <CheckCircle2 className="w-3 h-3" />
+                              <span>{instantBusyId === item.id ? 'Listing…' : 'Approve Live'}</span>
+                            </button>
+                            <button
+                              type="button"
+                              onClick={() => openReviewModal(item)}
+                              className="h-7 px-2.5 rounded-[2px] bg-[#2563EB] text-white text-[11px] font-semibold cursor-pointer"
+                            >
+                              Review
+                            </button>
+                          </div>
                         </div>
                       ))
                     )}
@@ -732,14 +850,35 @@ export function AdminPortalView() {
                           <td className="py-3 px-3 text-right font-mono tabular-nums">
                             {item.stock}
                           </td>
-                          <td className="py-3 px-4 text-right">
-                            <button
-                              type="button"
-                              onClick={() => openReviewModal(item)}
-                              className="h-7 px-3 rounded-[2px] bg-[#2563EB] hover:bg-[#1D4ED8] text-white text-[11px] font-semibold cursor-pointer"
-                            >
-                              Decide
-                            </button>
+                          <td className="py-3 px-4 text-right whitespace-nowrap">
+                            <div className="inline-flex items-center gap-1.5">
+                              {item.status !== 'listed' && (
+                                <button
+                                  type="button"
+                                  disabled={instantBusyId === item.id}
+                                  onClick={() => instantApproveAndList(item)}
+                                  className="h-7 px-2.5 rounded-[2px] bg-[#16A34A] hover:bg-[#15803D] text-white text-[11px] font-semibold inline-flex items-center gap-1 cursor-pointer disabled:opacity-50"
+                                >
+                                  <CheckCircle2 className="w-3 h-3" />
+                                  <span>{instantBusyId === item.id ? 'Listing…' : 'Approve Live'}</span>
+                                </button>
+                              )}
+                              <button
+                                type="button"
+                                onClick={() => openReviewModal(item)}
+                                className="h-7 px-2.5 rounded-[2px] bg-[#2563EB] hover:bg-[#1D4ED8] text-white text-[11px] font-semibold cursor-pointer"
+                              >
+                                Decide
+                              </button>
+                              <button
+                                type="button"
+                                onClick={() => deleteSubmission(item)}
+                                aria-label={`Delete ${item.sku}`}
+                                className="h-7 w-7 rounded-[2px] border border-[#2A3040] inline-flex items-center justify-center text-[#94A3B8] hover:text-[#F87171] cursor-pointer"
+                              >
+                                <Trash2 className="w-3.5 h-3.5" />
+                              </button>
+                            </div>
                           </td>
                         </tr>
                       );
@@ -813,14 +952,24 @@ export function AdminPortalView() {
                           <td className="py-3 px-3 text-right font-mono tabular-nums">
                             {s.listedProducts}
                           </td>
-                          <td className="py-3 px-4 text-right">
-                            <button
-                              type="button"
-                              onClick={() => toggleSupplierStatus(s)}
-                              className="h-7 px-2.5 rounded-[2px] border border-[#2A3040] text-[11px] font-mono hover:bg-[#1E2330] cursor-pointer"
-                            >
-                              {s.status === 'suspended' ? 'Restore' : 'Suspend'}
-                            </button>
+                          <td className="py-3 px-4 text-right whitespace-nowrap">
+                            <div className="inline-flex items-center gap-1.5">
+                              <button
+                                type="button"
+                                onClick={() => toggleSupplierStatus(s)}
+                                className="h-7 px-2.5 rounded-[2px] border border-[#2A3040] text-[11px] font-mono hover:bg-[#1E2330] cursor-pointer"
+                              >
+                                {s.status === 'suspended' ? 'Restore' : 'Suspend'}
+                              </button>
+                              <button
+                                type="button"
+                                onClick={() => deleteSupplier(s)}
+                                aria-label={`Delete supplier ${s.companyName}`}
+                                className="h-7 w-7 rounded-[2px] border border-[#2A3040] inline-flex items-center justify-center text-[#94A3B8] hover:text-[#F87171] cursor-pointer"
+                              >
+                                <Trash2 className="w-3.5 h-3.5" />
+                              </button>
+                            </div>
                           </td>
                         </tr>
                       ))
@@ -850,7 +999,8 @@ export function AdminPortalView() {
                     <th className="py-2.5 px-3 font-medium">Customer</th>
                     <th className="py-2.5 px-3 font-medium text-right">Total</th>
                     <th className="py-2.5 px-3 font-medium">Payment</th>
-                    <th className="py-2.5 px-4 font-medium">Fulfilment</th>
+                    <th className="py-2.5 px-3 font-medium">Fulfilment</th>
+                    <th className="py-2.5 px-4 font-medium">Tracking Note</th>
                   </tr>
                 </thead>
                 <tbody className="divide-y divide-[#1E2330]">
@@ -883,7 +1033,7 @@ export function AdminPortalView() {
                           <option value="refunded">refunded</option>
                         </select>
                       </td>
-                      <td className="py-3 px-4">
+                      <td className="py-3 px-3">
                         <select
                           value={ord.fulfilmentStatus}
                           onChange={(e) =>
@@ -898,11 +1048,39 @@ export function AdminPortalView() {
                           <option value="cancelled">cancelled</option>
                         </select>
                       </td>
+                      <td className="py-3 px-4">
+                        <div className="flex items-center gap-1.5 min-w-[180px]">
+                          <input
+                            type="text"
+                            value={trackingDrafts[ord.id] ?? ord.trackingNote ?? ''}
+                            onChange={(e) =>
+                              setTrackingDrafts((prev) => ({ ...prev, [ord.id]: e.target.value }))
+                            }
+                            placeholder="AWB / status note"
+                            className="h-7 flex-1 min-w-0 px-2 rounded-[2px] bg-[#0B0D12] border border-[#2A3040] text-[11px] text-[#E2E8F0] focus:outline-none focus:border-[#3B82F6]"
+                          />
+                          <button
+                            type="button"
+                            onClick={() =>
+                              updateOrderStatus(ord, {
+                                trackingNote: (
+                                  trackingDrafts[ord.id] ??
+                                  ord.trackingNote ??
+                                  ''
+                                ).trim(),
+                              })
+                            }
+                            className="h-7 px-2 rounded-[2px] border border-[#2A3040] text-[10px] font-mono text-[#CBD5E1] hover:bg-[#1E2330] cursor-pointer"
+                          >
+                            Save
+                          </button>
+                        </div>
+                      </td>
                     </tr>
                   ))}
                   {orders.length === 0 && (
                     <tr>
-                      <td colSpan={5} className="py-12 text-center text-[#64748B]">
+                      <td colSpan={6} className="py-12 text-center text-[#64748B]">
                         No orders recorded yet.
                       </td>
                     </tr>
@@ -943,17 +1121,30 @@ export function AdminPortalView() {
                       <td className="py-3 px-3 text-right font-mono tabular-nums">
                         {formatCurrency(u.totalSpentMinor)}
                       </td>
-                      <td className="py-3 px-4">
-                        <select
-                          value={u.role}
-                          disabled={u.id === user.id}
-                          onChange={(e) => updateUserRole(u, e.target.value)}
-                          className="h-7 px-2 rounded-[2px] bg-[#0B0D12] border border-[#2A3040] text-[11px] font-mono text-[#E2E8F0] disabled:opacity-50"
-                        >
-                          <option value="customer">customer</option>
-                          <option value="supplier">supplier</option>
-                          <option value="admin">admin</option>
-                        </select>
+                      <td className="py-3 px-4 whitespace-nowrap">
+                        <div className="inline-flex items-center gap-1.5">
+                          <select
+                            value={u.role}
+                            disabled={u.id === user.id}
+                            onChange={(e) => updateUserRole(u, e.target.value)}
+                            className="h-7 px-2 rounded-[2px] bg-[#0B0D12] border border-[#2A3040] text-[11px] font-mono text-[#E2E8F0] disabled:opacity-50"
+                          >
+                            <option value="customer">customer</option>
+                            <option value="supplier">supplier</option>
+                            <option value="admin">admin</option>
+                          </select>
+                          <button
+                            type="button"
+                            onClick={() => {
+                              setResetTarget(u);
+                              setResetPassword('');
+                            }}
+                            aria-label={`Reset password for ${u.email}`}
+                            className="h-7 w-7 rounded-[2px] border border-[#2A3040] inline-flex items-center justify-center text-[#94A3B8] hover:text-white cursor-pointer"
+                          >
+                            <KeyRound className="w-3.5 h-3.5" />
+                          </button>
+                        </div>
                       </td>
                     </tr>
                   ))}
@@ -1345,6 +1536,61 @@ export function AdminPortalView() {
                 className="h-8 px-4 rounded-[2px] bg-[#2563EB] hover:bg-[#1D4ED8] text-white text-xs font-semibold cursor-pointer disabled:opacity-50"
               >
                 {supBusy ? 'Creating…' : 'Create Account'}
+              </button>
+            </div>
+          </form>
+        </div>
+      )}
+
+      {/* Reset User Password Modal */}
+      {resetTarget && (
+        <div className="fixed inset-0 z-50 bg-black/75 flex items-center justify-center p-4">
+          <form
+            onSubmit={handleResetUserPassword}
+            className="w-full max-w-sm rounded-[3px] bg-[#13161E] border border-[#2A3040] overflow-hidden"
+          >
+            <div className="px-5 py-3.5 border-b border-[#242936] flex items-center justify-between">
+              <h3 className="font-mono text-xs uppercase tracking-wider text-white">
+                Set Password
+              </h3>
+              <button
+                type="button"
+                onClick={() => setResetTarget(null)}
+                className="text-[#94A3B8] hover:text-white cursor-pointer"
+              >
+                <X className="w-4 h-4" />
+              </button>
+            </div>
+            <div className="p-5 space-y-3">
+              <p className="text-xs text-[#94A3B8] font-mono break-all">{resetTarget.email}</p>
+              <div>
+                <label className="block text-[11px] font-mono text-[#94A3B8] mb-1">
+                  New Password (min 8 chars)
+                </label>
+                <input
+                  type="password"
+                  required
+                  minLength={8}
+                  value={resetPassword}
+                  onChange={(e) => setResetPassword(e.target.value)}
+                  className={INPUT}
+                />
+              </div>
+            </div>
+            <div className="px-5 py-3 border-t border-[#242936] bg-[#0F1219] flex justify-end gap-2">
+              <button
+                type="button"
+                onClick={() => setResetTarget(null)}
+                className="h-8 px-3 rounded-[2px] border border-[#2A3040] text-xs text-[#CBD5E1] cursor-pointer"
+              >
+                Cancel
+              </button>
+              <button
+                type="submit"
+                disabled={resetBusy}
+                className="h-8 px-4 rounded-[2px] bg-[#2563EB] hover:bg-[#1D4ED8] text-white text-xs font-semibold cursor-pointer disabled:opacity-50"
+              >
+                {resetBusy ? 'Saving…' : 'Update Password'}
               </button>
             </div>
           </form>
