@@ -1,6 +1,13 @@
 import React, { createContext, useCallback, useContext, useEffect, useRef, useState } from 'react';
-import { onAuthStateChanged, signInWithPopup, signOut } from 'firebase/auth';
+import { onAuthStateChanged, signInWithPopup, signOut, type User as FirebaseUser } from 'firebase/auth';
 import { auth, googleAuthProvider } from '../lib/firebase';
+import {
+  removeSavedStudioItemFromFirestore,
+  saveStudioItemToFirestore,
+  subscribeToSavedItems,
+  syncGoogleUserProfileToFirestore,
+  type SavedStudioItem,
+} from '../lib/firestoreProfile';
 import {
   apiFetch,
   clearGuestItemsBackup,
@@ -11,7 +18,34 @@ import {
   setFirebaseIdToken,
   setSessionToken,
 } from '../lib/api';
-import type { CartState, UserProfile } from '../types/store';
+import type { CartState, Product, UserProfile } from '../types/store';
+
+function formatGoogleAuthError(err: unknown): string {
+  const code =
+    typeof err === 'object' && err !== null && 'code' in err
+      ? String((err as { code?: unknown }).code)
+      : '';
+  const message = err instanceof Error ? err.message : String(err || '');
+
+  if (
+    code === 'auth/popup-closed-by-user' ||
+    code === 'auth/cancelled-popup-request' ||
+    message.includes('auth/popup-closed-by-user')
+  ) {
+    return 'Google Sign-In window was closed before completing authentication.';
+  }
+  if (code === 'auth/popup-blocked' || message.includes('auth/popup-blocked')) {
+    return 'Your browser blocked the Google Sign-In popup. Please allow popups for this site and try again.';
+  }
+  if (code === 'auth/unauthorized-domain' || message.includes('auth/unauthorized-domain')) {
+    const host = typeof window !== 'undefined' ? window.location.hostname : 'this domain';
+    return `The domain "${host}" is not authorized for Google Sign-In. Add "${host}" in Firebase Console → Authentication → Settings → Authorized domains.`;
+  }
+  if (message) {
+    return message;
+  }
+  return 'Google Sign-In did not complete. Please try again.';
+}
 
 const EMPTY_CART: CartState = {
   items: [],
@@ -45,7 +79,11 @@ interface StoreContextValue {
   toggleTheme: () => void;
   setTheme: (next: ThemeMode) => void;
   user: UserProfile | null;
+  firebaseUid: string | null;
   authReady: boolean;
+  savedItems: SavedStudioItem[];
+  isItemSaved: (productId: number) => boolean;
+  toggleSavedItem: (product: Product) => Promise<boolean>;
   cart: CartState;
   cartLoading: boolean;
   cartOpen: boolean;
@@ -64,7 +102,8 @@ interface StoreContextValue {
   loginWithEmail: (email: string, password: string) => Promise<UserProfile>;
   signupWithEmail: (name: string, email: string, password: string) => Promise<UserProfile>;
   loginWithGoogle: () => Promise<UserProfile>;
-  logout: () => Promise<void>;
+  applyAuthenticatedSession: (profile: UserProfile, token: string | null) => void;
+  logout: (redirectTo?: string) => Promise<void>;
   catalogVersion: number;
   bumpCatalogVersion: () => void;
 }
@@ -82,6 +121,8 @@ export function StoreProvider({ children }: { children: React.ReactNode }) {
     return 'light';
   });
   const [user, setUser] = useState<UserProfile | null>(null);
+  const [firebaseUid, setFirebaseUid] = useState<string | null>(null);
+  const [savedItems, setSavedItems] = useState<SavedStudioItem[]>([]);
   const [authReady, setAuthReady] = useState(false);
   const [cart, setCart] = useState<CartState>(EMPTY_CART);
   const [cartLoading, setCartLoading] = useState(true);
@@ -89,6 +130,17 @@ export function StoreProvider({ children }: { children: React.ReactNode }) {
   const [toast, setToast] = useState<ToastNotification | null>(null);
   const [catalogVersion, setCatalogVersion] = useState(0);
   const googleSignInPendingRef = useRef(false);
+  const switchingToEmailRef = useRef(false);
+
+  const enrichUserWithFirebase = useCallback(
+    (profile: UserProfile, fbUser: FirebaseUser, synced: boolean): UserProfile => ({
+      ...profile,
+      photoURL: fbUser.photoURL || profile.photoURL,
+      emailVerified: fbUser.emailVerified,
+      firebaseSynced: synced,
+    }),
+    []
+  );
 
   const setTheme = useCallback((next: ThemeMode) => {
     setThemeState(next);
@@ -195,13 +247,20 @@ export function StoreProvider({ children }: { children: React.ReactNode }) {
 
     async function hydrateEmailSession() {
       const existingSession = getSessionToken();
-      if (!existingSession) return false;
       try {
-        const res = await apiFetch<{ user: UserProfile }>('/api/auth/me', {}, existingSession);
-        if (active) {
-          setUser(res.user);
+        const res = await apiFetch<{ user: UserProfile | null }>(
+          '/api/auth/session',
+          {},
+          existingSession ?? undefined
+        );
+        if (res.user) {
+          if (active) {
+            setUser(res.user);
+          }
+          return true;
         }
-        return true;
+        setSessionToken(null);
+        return false;
       } catch {
         setSessionToken(null);
         return false;
@@ -210,6 +269,12 @@ export function StoreProvider({ children }: { children: React.ReactNode }) {
 
     const unsubscribe = onAuthStateChanged(auth, async (fbUser) => {
       if (fbUser) {
+        if (switchingToEmailRef.current) {
+          return;
+        }
+        if (active) {
+          setFirebaseUid(fbUser.uid);
+        }
         // Avoid firing a duplicate /api/auth/google merge while loginWithGoogle() is actively syncing
         if (googleSignInPendingRef.current) {
           return;
@@ -217,19 +282,27 @@ export function StoreProvider({ children }: { children: React.ReactNode }) {
         try {
           const idToken = await fbUser.getIdToken();
           setFirebaseIdToken(idToken);
-          const res = await apiFetch<{ user: UserProfile; cart: CartState }>(
-            '/api/auth/google',
-            {
-              method: 'POST',
-              body: JSON.stringify({
-                guestToken: getOrCreateGuestToken(),
-                guestItems: loadGuestItemsBackup(),
+          const [res, firestoreSynced] = await Promise.all([
+            apiFetch<{ user: UserProfile; cart: CartState }>(
+              '/api/auth/google',
+              {
+                method: 'POST',
+                body: JSON.stringify({
+                  guestToken: getOrCreateGuestToken(),
+                  guestItems: loadGuestItemsBackup(),
+                }),
+              },
+              idToken
+            ),
+            syncGoogleUserProfileToFirestore(fbUser)
+              .then(() => true)
+              .catch((fsErr) => {
+                console.error('Firestore profile sync skipped:', fsErr);
+                return false;
               }),
-            },
-            idToken
-          );
+          ]);
           if (active) {
-            setUser(res.user);
+            setUser(enrichUserWithFirebase(res.user, fbUser, firestoreSynced));
             syncCartState(res.cart, true);
             setCartLoading(false);
             setAuthReady(true);
@@ -238,6 +311,12 @@ export function StoreProvider({ children }: { children: React.ReactNode }) {
         } catch (err) {
           console.error('Firebase session sync failed:', err);
           setFirebaseIdToken(null);
+        }
+      } else if (active) {
+        setFirebaseUid(null);
+        setSavedItems([]);
+        if (switchingToEmailRef.current) {
+          return;
         }
       }
 
@@ -259,7 +338,66 @@ export function StoreProvider({ children }: { children: React.ReactNode }) {
       active = false;
       unsubscribe();
     };
-  }, [syncCartState]);
+  }, [enrichUserWithFirebase, syncCartState]);
+
+  // Attach real-time Firestore savedItems subscription only once Firebase Auth is ready and signed in
+  useEffect(() => {
+    if (!authReady || !firebaseUid || !auth.currentUser) {
+      setSavedItems([]);
+      return;
+    }
+
+    const unsubscribe = subscribeToSavedItems(
+      firebaseUid,
+      (items) => {
+        setSavedItems(items);
+      },
+      (err) => {
+        console.error('Saved items listener error:', err);
+      }
+    );
+
+    return () => {
+      unsubscribe();
+    };
+  }, [authReady, firebaseUid]);
+
+  const isItemSaved = useCallback(
+    (productId: number) => savedItems.some((item) => item.productId === productId),
+    [savedItems]
+  );
+
+  const toggleSavedItem = useCallback(
+    async (product: Product): Promise<boolean> => {
+      if (!firebaseUid || !auth.currentUser) {
+        showToast('Sign in with Google to save studio pieces to your Firebase account.', 'neutral', {
+          label: 'Sign In',
+          onClick: () => navigate(`/login?next=${encodeURIComponent(`/product/${product.slug}`)}`),
+        });
+        return false;
+      }
+
+      const alreadySaved = savedItems.some((item) => item.productId === product.id);
+      try {
+        if (alreadySaved) {
+          await removeSavedStudioItemFromFirestore(firebaseUid, product.id);
+          showToast(`Removed ${product.name} from saved pieces.`);
+          return false;
+        } else {
+          await saveStudioItemToFirestore(firebaseUid, product);
+          showToast(`Saved ${product.name} to your account.`, 'success', {
+            label: 'View Saved',
+            onClick: () => navigate('/account'),
+          });
+          return true;
+        }
+      } catch {
+        showToast('Unable to update saved pieces right now.', 'error');
+        return alreadySaved;
+      }
+    },
+    [firebaseUid, navigate, savedItems, showToast]
+  );
 
   const addToCart = useCallback(
     async (productId: number, quantity = 1, productName?: string): Promise<boolean> => {
@@ -328,10 +466,17 @@ export function StoreProvider({ children }: { children: React.ReactNode }) {
           }),
         }
       );
+      switchingToEmailRef.current = true;
       setFirebaseIdToken(null);
+      setFirebaseUid(null);
+      setSavedItems([]);
       setSessionToken(res.token);
       setUser(res.user);
       syncCartState(res.cart, true);
+      if (auth.currentUser) {
+        await signOut(auth).catch(() => {});
+      }
+      switchingToEmailRef.current = false;
       return res.user;
     },
     [syncCartState]
@@ -352,10 +497,17 @@ export function StoreProvider({ children }: { children: React.ReactNode }) {
           }),
         }
       );
+      switchingToEmailRef.current = true;
       setFirebaseIdToken(null);
+      setFirebaseUid(null);
+      setSavedItems([]);
       setSessionToken(res.token);
       setUser(res.user);
       syncCartState(res.cart, true);
+      if (auth.currentUser) {
+        await signOut(auth).catch(() => {});
+      }
+      switchingToEmailRef.current = false;
       return res.user;
     },
     [syncCartState]
@@ -365,32 +517,65 @@ export function StoreProvider({ children }: { children: React.ReactNode }) {
     googleSignInPendingRef.current = true;
     try {
       const credential = await signInWithPopup(auth, googleAuthProvider);
-      const idToken = await credential.user.getIdToken();
+      const fbUser = credential.user;
+      const idToken = await fbUser.getIdToken(true);
       setSessionToken(null);
       setFirebaseIdToken(idToken);
+      setFirebaseUid(fbUser.uid);
 
-      const res = await apiFetch<{ user: UserProfile; cart: CartState }>(
-        '/api/auth/google',
-        {
-          method: 'POST',
-          body: JSON.stringify({
-            guestToken: getOrCreateGuestToken(),
-            guestItems: loadGuestItemsBackup(),
+      const [res, firestoreSynced] = await Promise.all([
+        apiFetch<{ user: UserProfile; cart: CartState }>(
+          '/api/auth/google',
+          {
+            method: 'POST',
+            body: JSON.stringify({
+              guestToken: getOrCreateGuestToken(),
+              guestItems: loadGuestItemsBackup(),
+            }),
+          },
+          idToken
+        ),
+        syncGoogleUserProfileToFirestore(fbUser)
+          .then(() => true)
+          .catch((fsErr) => {
+            console.error('Firestore profile sync skipped:', fsErr);
+            return false;
           }),
-        },
-        idToken
-      );
-      setUser(res.user);
+      ]);
+
+      const enrichedUser = enrichUserWithFirebase(res.user, fbUser, firestoreSynced);
+      setUser(enrichedUser);
       syncCartState(res.cart, true);
       setCartLoading(false);
       setAuthReady(true);
-      return res.user;
+      return enrichedUser;
+    } catch (err) {
+      throw new Error(formatGoogleAuthError(err));
     } finally {
       googleSignInPendingRef.current = false;
     }
-  }, [syncCartState]);
+  }, [enrichUserWithFirebase, syncCartState]);
 
-  const logout = useCallback(async () => {
+  const applyAuthenticatedSession = useCallback((profile: UserProfile, token: string | null) => {
+    switchingToEmailRef.current = true;
+    setFirebaseIdToken(null);
+    setFirebaseUid(null);
+    setSavedItems([]);
+    setSessionToken(token);
+    setUser(profile);
+    setAuthReady(true);
+    if (auth.currentUser) {
+      signOut(auth)
+        .catch(() => {})
+        .finally(() => {
+          switchingToEmailRef.current = false;
+        });
+    } else {
+      switchingToEmailRef.current = false;
+    }
+  }, []);
+
+  const logout = useCallback(async (redirectTo = '/') => {
     try {
       await apiFetch('/api/auth/logout', { method: 'POST' });
     } catch {
@@ -403,13 +588,15 @@ export function StoreProvider({ children }: { children: React.ReactNode }) {
     }
     setFirebaseIdToken(null);
     setSessionToken(null);
+    setFirebaseUid(null);
+    setSavedItems([]);
     setUser(null);
     const cartData = await apiFetch<{ cart: CartState }>('/api/cart', {}, null).catch(
       () => ({ cart: EMPTY_CART })
     );
     syncCartState(cartData.cart, false);
-    showToast('Signed out of KOVA.');
-    navigate('/');
+    showToast('Signed out.');
+    navigate(redirectTo);
   }, [navigate, showToast, syncCartState]);
 
   const bumpCatalogVersion = useCallback(() => {
@@ -425,7 +612,11 @@ export function StoreProvider({ children }: { children: React.ReactNode }) {
         toggleTheme,
         setTheme,
         user,
+        firebaseUid,
         authReady,
+        savedItems,
+        isItemSaved,
+        toggleSavedItem,
         cart,
         cartLoading,
         cartOpen,
@@ -440,6 +631,7 @@ export function StoreProvider({ children }: { children: React.ReactNode }) {
         loginWithEmail,
         signupWithEmail,
         loginWithGoogle,
+        applyAuthenticatedSession,
         logout,
         catalogVersion,
         bumpCatalogVersion,

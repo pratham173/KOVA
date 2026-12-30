@@ -28,11 +28,10 @@ export interface GatewayPaymentInspection {
   failureReason?: string;
 }
 
+const EPHEMERAL_SANDBOX_SECRET = crypto.randomBytes(32).toString('hex');
+
 function getSandboxSecret(): string {
-  return (
-    process.env.SESSION_SECRET ||
-    `kova_local_razorpay_sandbox_secret_${process.env.SQL_DB_NAME || 'dev'}`
-  );
+  return process.env.SESSION_SECRET?.trim() || EPHEMERAL_SANDBOX_SECRET;
 }
 
 export function getPublicPaymentConfig(): PublicPaymentConfig {

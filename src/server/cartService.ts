@@ -219,7 +219,12 @@ export async function upsertCartItem(params: {
   absoluteQuantity?: number;
 }): Promise<HydratedCart> {
   const [product] = await db
-    .select()
+    .select({
+      id: products.id,
+      name: products.name,
+      isVisible: products.isVisible,
+      stock: products.stock,
+    })
     .from(products)
     .where(eq(products.id, params.productId))
     .limit(1);

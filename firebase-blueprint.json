@@ -1,0 +1,179 @@
+{
+  "entities": {
+    "UserProfile": {
+      "title": "UserProfile",
+      "description": "Private Firebase Auth / Google SSO user profile synced per authenticated account.",
+      "type": "object",
+      "properties": {
+        "uid": {
+          "type": "string",
+          "description": "Firebase Auth UID matching the document ID.",
+          "minLength": 1,
+          "maxLength": 128
+        },
+        "email": {
+          "type": "string",
+          "format": "email",
+          "description": "Verified email address from Firebase Auth / Google SSO.",
+          "minLength": 3,
+          "maxLength": 254
+        },
+        "displayName": {
+          "type": "string",
+          "description": "User display name shown in the storefront account panel.",
+          "minLength": 1,
+          "maxLength": 120
+        },
+        "photoURL": {
+          "type": "string",
+          "description": "Optional HTTPS avatar URL provided by Google SSO.",
+          "maxLength": 2048
+        },
+        "provider": {
+          "type": "string",
+          "enum": ["google.com", "password"],
+          "description": "Authentication provider identifier.",
+          "maxLength": 32
+        },
+        "role": {
+          "type": "string",
+          "enum": ["customer", "admin"],
+          "description": "Account access role. Clients may only initialize as customer.",
+          "maxLength": 16
+        },
+        "emailVerified": {
+          "type": "boolean",
+          "description": "Whether the Firebase Auth email address has been verified."
+        },
+        "createdAt": {
+          "type": "string",
+          "format": "date-time",
+          "description": "Immutable server timestamp when the Firestore profile was created."
+        },
+        "updatedAt": {
+          "type": "string",
+          "format": "date-time",
+          "description": "Server timestamp of the most recent profile update."
+        },
+        "lastLoginAt": {
+          "type": "string",
+          "format": "date-time",
+          "description": "Server timestamp of the most recent Google SSO or Firebase login."
+        }
+      },
+      "required": [
+        "uid",
+        "email",
+        "displayName",
+        "photoURL",
+        "provider",
+        "role",
+        "emailVerified",
+        "createdAt",
+        "updatedAt",
+        "lastLoginAt"
+      ]
+    },
+    "SavedItem": {
+      "title": "SavedItem",
+      "description": "Private bookmarked KOVA studio object synced in real time to an authenticated user's account.",
+      "type": "object",
+      "properties": {
+        "productId": {
+          "type": "integer",
+          "minimum": 1,
+          "description": "Numeric catalogue product identifier."
+        },
+        "productSlug": {
+          "type": "string",
+          "minLength": 1,
+          "maxLength": 160,
+          "pattern": "^[a-z0-9-]+$",
+          "description": "URL-safe product slug."
+        },
+        "productName": {
+          "type": "string",
+          "minLength": 1,
+          "maxLength": 160,
+          "description": "Snapshot of the saved product's display title."
+        },
+        "productImage": {
+          "type": "string",
+          "maxLength": 2048,
+          "description": "Snapshot of the saved product's image path or URL."
+        },
+        "priceMinor": {
+          "type": "integer",
+          "minimum": 0,
+          "description": "Product unit price in minor currency units."
+        },
+        "currency": {
+          "type": "string",
+          "enum": ["INR", "USD"],
+          "maxLength": 8,
+          "description": "ISO currency code."
+        },
+        "savedAt": {
+          "type": "string",
+          "format": "date-time",
+          "description": "Immutable server timestamp when the item was saved."
+        }
+      },
+      "required": [
+        "productId",
+        "productSlug",
+        "productName",
+        "productImage",
+        "priceMinor",
+        "currency",
+        "savedAt"
+      ]
+    },
+    "AdminRole": {
+      "title": "AdminRole",
+      "description": "Privileged admin membership marker controlled exclusively by existing administrators.",
+      "type": "object",
+      "properties": {
+        "uid": {
+          "type": "string",
+          "minLength": 1,
+          "maxLength": 128,
+          "description": "Firebase Auth UID of the administrator."
+        },
+        "email": {
+          "type": "string",
+          "format": "email",
+          "minLength": 3,
+          "maxLength": 254,
+          "description": "Verified administrator email address."
+        },
+        "grantedAt": {
+          "type": "string",
+          "format": "date-time",
+          "description": "Server timestamp when admin access was granted."
+        }
+      },
+      "required": ["uid", "email", "grantedAt"]
+    }
+  },
+  "firestore": {
+    "/users/{userId}": {
+      "schema": {
+        "$ref": "#/backend/entities/UserProfile"
+      },
+      "description": "Private user profiles synced on Firebase Google SSO sign-in. Strictly owner-read/write with PII isolation."
+    },
+    "/users/{userId}/savedItems/{productId}": {
+      "schema": {
+        "$ref": "#/backend/entities/SavedItem"
+      },
+      "description": "Private real-time saved studio pieces scoped strictly to the owning authenticated user."
+    },
+    "/admins/{userId}": {
+      "schema": {
+        "$ref": "#/backend/entities/AdminRole"
+      },
+      "description": "Admin role directory used for privilege checks. Writable only by verified admins."
+    }
+  }
+}

@@ -1,5 +1,5 @@
 import { useEffect, useState } from 'react';
-import { ArrowLeft, Banknote, Check, Minus, Plus, ShieldCheck, Truck } from 'lucide-react';
+import { ArrowLeft, Banknote, Bookmark, Check, Minus, Plus, ShieldCheck, Truck } from 'lucide-react';
 import { motion } from 'motion/react';
 import { useStore } from '../context/StoreContext';
 import { apiFetch } from '../lib/api';
@@ -13,7 +13,7 @@ interface ProductDetailViewProps {
 }
 
 export function ProductDetailView({ slug }: ProductDetailViewProps) {
-  const { navigate, addToCart } = useStore();
+  const { navigate, addToCart, isItemSaved, toggleSavedItem } = useStore();
   const [product, setProduct] = useState<Product | null>(null);
   const [related, setRelated] = useState<Product[]>([]);
   const [selectedImageIdx, setSelectedImageIdx] = useState(0);
@@ -21,6 +21,7 @@ export function ProductDetailView({ slug }: ProductDetailViewProps) {
   const [loading, setLoading] = useState(true);
   const [error, setError] = useState<string | null>(null);
   const [submitting, setSubmitting] = useState(false);
+  const [savingBookmark, setSavingBookmark] = useState(false);
   const [addedFeedback, setAddedFeedback] = useState(false);
 
   useEffect(() => {
@@ -58,6 +59,16 @@ export function ProductDetailView({ slug }: ProductDetailViewProps) {
     if (ok) {
       setAddedFeedback(true);
       window.setTimeout(() => setAddedFeedback(false), 1800);
+    }
+  };
+
+  const handleToggleSave = async () => {
+    if (!product || savingBookmark) return;
+    setSavingBookmark(true);
+    try {
+      await toggleSavedItem(product);
+    } finally {
+      setSavingBookmark(false);
     }
   };
 
@@ -253,6 +264,24 @@ export function ProductDetailView({ slug }: ProductDetailViewProps) {
                   </span>
                 )}
               </motion.button>
+
+              <button
+                type="button"
+                disabled={savingBookmark}
+                onClick={handleToggleSave}
+                aria-label={isItemSaved(product.id) ? 'Remove from saved pieces' : 'Save piece'}
+                aria-pressed={isItemSaved(product.id)}
+                className={`h-12 w-12 shrink-0 rounded-[3px] border flex items-center justify-center transition-colors cursor-pointer disabled:opacity-50 ${
+                  isItemSaved(product.id)
+                    ? 'bg-[#3B66F5]/12 border-[#3B66F5] text-[#3B66F5] dark:text-[#7BA1FF]'
+                    : 'bg-white/70 dark:bg-white/[0.04] border-[#171716]/15 dark:border-white/15 text-[#171716] dark:text-[#F3F1EC] hover:border-[#171716]/35 dark:hover:border-white/35'
+                }`}
+              >
+                <Bookmark
+                  className={`w-4 h-4 ${isItemSaved(product.id) ? 'fill-current' : ''}`}
+                  aria-hidden="true"
+                />
+              </button>
             </div>
           </div>
 

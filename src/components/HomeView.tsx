@@ -981,8 +981,16 @@ export function HomeView() {
               </a>
             </div>
 
-            <div className="flex items-center gap-x-6 text-[#8E8980]">
+            <div className="flex flex-wrap items-center gap-x-5 gap-y-2 text-[#8E8980]">
               <span>Bengaluru · Jaipur</span>
+              <button
+                type="button"
+                data-testid="footer-supplier-portal-btn"
+                onClick={() => navigate('/supplier/login')}
+                className="inline-flex items-center gap-1.5 px-2.5 py-1 rounded-[3px] border border-white/15 bg-white/[0.04] text-[11px] font-medium text-[#D6D1C7] hover:text-white hover:border-[#3B66F5]/70 hover:bg-[#3B66F5]/15 transition-colors cursor-pointer"
+              >
+                <span>Supplier Portal</span>
+              </button>
               <span>© {new Date().getFullYear()} KOVA Studio</span>
             </div>
           </div>

@@ -1,6 +1,6 @@
 import { useEffect, useRef, useState } from 'react';
 import { AnimatePresence, motion } from 'motion/react';
-import { ArrowUpRight, Menu, Moon, Shield, ShoppingBag, Sun, User, X } from 'lucide-react';
+import { ArrowUpRight, Menu, Moon, ShoppingBag, Sun, User, X } from 'lucide-react';
 import { useStore } from '../context/StoreContext';
 
 export function KovaStepMark({ className = 'w-6 h-4' }: { className?: string }) {
@@ -263,23 +263,6 @@ export function Navbar() {
                   <span>{user ? `Account (${user.name})` : 'Sign In / Create Account'}</span>
                   <ArrowUpRight className="w-4 h-4 opacity-60" aria-hidden="true" />
                 </a>
-
-                {user?.role === 'admin' && (
-                  <a
-                    href="/admin"
-                    onClick={(e) => {
-                      e.preventDefault();
-                      handleNav('/admin');
-                    }}
-                    className="flex items-center justify-between px-3 py-2.5 rounded-[3px] text-sm font-semibold bg-[#3B66F5] text-white hover:bg-[#2F56DA] transition-colors"
-                  >
-                    <span className="inline-flex items-center gap-2">
-                      <Shield className="w-4 h-4" aria-hidden="true" />
-                      <span>Admin Console</span>
-                    </span>
-                    <ArrowUpRight className="w-4 h-4" aria-hidden="true" />
-                  </a>
-                )}
               </div>
             </motion.nav>
           )}

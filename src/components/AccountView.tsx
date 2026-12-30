@@ -3,17 +3,19 @@ import {
   ArrowLeft,
   ArrowRight,
   Banknote,
+  Bookmark,
   CheckCircle2,
   Clock,
   LogOut,
   Package,
   RefreshCw,
-  Shield,
+  Trash2,
 } from 'lucide-react';
 import { motion } from 'motion/react';
 import { useStore } from '../context/StoreContext';
 import { apiFetch } from '../lib/api';
 import { formatCurrency } from '../lib/commerce';
+import { removeSavedStudioItemFromFirestore } from '../lib/firestoreProfile';
 import type { OrderRecord, PaymentAttemptSummary } from '../types/store';
 import { ProductImage } from './ProductImage';
 
@@ -47,13 +49,46 @@ function formatPaymentMethodLabel(method?: string): string {
 }
 
 export function AccountView({ orderNumber }: AccountViewProps) {
-  const { user, authReady, navigate, logout, refreshCart, showToast } = useStore();
+  const {
+    user,
+    firebaseUid,
+    savedItems,
+    authReady,
+    navigate,
+    loginWithGoogle,
+    logout,
+    refreshCart,
+    showToast,
+  } = useStore();
   const [orders, setOrders] = useState<OrderRecord[]>([]);
   const [attempts, setAttempts] = useState<PaymentAttemptSummary[]>([]);
   const [selectedOrder, setSelectedOrder] = useState<OrderRecord | null>(null);
   const [loading, setLoading] = useState(true);
   const [error, setError] = useState<string | null>(null);
   const [recheckingId, setRecheckingId] = useState<number | null>(null);
+  const [linkingGoogle, setLinkingGoogle] = useState(false);
+
+  const handleLinkGoogle = async () => {
+    setLinkingGoogle(true);
+    try {
+      const signedIn = await loginWithGoogle();
+      showToast(`Connected Google SSO for ${signedIn.email}.`, 'success');
+    } catch (err: any) {
+      showToast(err.message || 'Unable to connect Google Sign-In.', 'error');
+    } finally {
+      setLinkingGoogle(false);
+    }
+  };
+
+  const handleRemoveSaved = async (productId: number, productName: string) => {
+    if (!firebaseUid) return;
+    try {
+      await removeSavedStudioItemFromFirestore(firebaseUid, productId);
+      showToast(`Removed ${productName} from saved pieces.`);
+    } catch {
+      showToast('Could not remove saved piece.', 'error');
+    }
+  };
 
   const loadAccountOrders = async () => {
     setLoading(true);
@@ -455,31 +490,56 @@ export function AccountView({ orderNumber }: AccountViewProps) {
   return (
     <main className="max-w-[1440px] mx-auto px-4 sm:px-6 lg:px-8 pt-24 pb-20 space-y-10">
       <div className="glass-surface rounded-sm p-6 sm:p-8 flex flex-col sm:flex-row sm:items-center justify-between gap-6">
-        <div>
-          <p className="text-xs text-[#6B675E] dark:text-[#9A968E]">
-            {user.role === 'admin' ? 'Administrator Account' : 'Customer Account'} ·{' '}
-            {user.authProvider === 'google' ? 'Google Sign-In' : 'Email Account'}
-          </p>
-          <h1 className="mt-1 font-display text-3xl font-bold text-[#171716] dark:text-[#F3F1EC]">
-            {user.name}
-          </h1>
-          <p className="text-sm text-[#5C5851] dark:text-[#A4A097] mt-0.5">{user.email}</p>
+        <div className="flex items-center gap-4">
+          {user.photoURL ? (
+            <img
+              src={user.photoURL}
+              alt={user.name}
+              referrerPolicy="no-referrer"
+              className="w-14 h-14 rounded-[3px] object-cover border border-[#171716]/12 dark:border-white/15 shrink-0"
+            />
+          ) : (
+            <div className="w-14 h-14 rounded-[3px] bg-[#171716] dark:bg-[#F3F1EC] text-[#FAF9F6] dark:text-[#141413] font-display text-lg font-bold flex items-center justify-center shrink-0">
+              {user.name.slice(0, 1).toUpperCase()}
+            </div>
+          )}
+          <div>
+            <p className="text-xs text-[#6B675E] dark:text-[#9A968E]">
+              {user.role === 'supplier' ? 'Supplier Account' : 'Customer Account'} ·{' '}
+              {user.authProvider === 'google' || firebaseUid
+                ? 'Google SSO Connected'
+                : 'Email Account'}
+            </p>
+            <h1 className="mt-1 font-display text-3xl font-bold text-[#171716] dark:text-[#F3F1EC]">
+              {user.name}
+            </h1>
+            <p className="text-sm text-[#5C5851] dark:text-[#A4A097] mt-0.5">{user.email}</p>
+          </div>
         </div>
 
         <div className="flex flex-wrap items-center gap-3">
-          {user.role === 'admin' && (
+          {!firebaseUid && (
             <button
               type="button"
-              onClick={() => navigate('/admin')}
+              disabled={linkingGoogle}
+              onClick={handleLinkGoogle}
+              className="inline-flex items-center gap-2 px-4 py-2.5 rounded-[3px] border border-[#171716]/15 dark:border-white/15 bg-white/80 dark:bg-white/[0.06] text-sm font-medium text-[#171716] dark:text-[#F3F1EC] hover:bg-white dark:hover:bg-white/12 transition-colors cursor-pointer disabled:opacity-50"
+            >
+              <span>{linkingGoogle ? 'Connecting Google…' : 'Sign in with Google SSO'}</span>
+            </button>
+          )}
+          {user.role === 'supplier' && (
+            <button
+              type="button"
+              onClick={() => navigate('/supplier')}
               className="inline-flex items-center gap-2 px-4 py-2.5 rounded-[3px] bg-[#3B66F5] text-white text-sm font-medium hover:bg-[#2A53DC] transition-colors cursor-pointer"
             >
-              <Shield className="w-4 h-4" aria-hidden="true" />
-              <span>Open Admin Console</span>
+              <span>Open Supplier Portal</span>
             </button>
           )}
           <button
             type="button"
-            onClick={logout}
+            onClick={() => logout()}
             className="inline-flex items-center gap-2 px-4 py-2.5 rounded-[3px] border border-[#171716]/15 dark:border-white/15 bg-white/70 dark:bg-white/[0.05] text-sm font-medium text-[#171716] dark:text-[#F3F1EC] hover:bg-white dark:hover:bg-white/10 transition-colors cursor-pointer"
           >
             <LogOut className="w-4 h-4" aria-hidden="true" />
@@ -487,6 +547,91 @@ export function AccountView({ orderNumber }: AccountViewProps) {
           </button>
         </div>
       </div>
+
+      {/* Real-time Firebase Saved Studio Pieces */}
+      <section className="space-y-4">
+        <div className="flex items-baseline justify-between gap-4">
+          <div className="flex items-center gap-2">
+            <Bookmark className="w-4 h-4 text-[#171716] dark:text-[#F3F1EC]" aria-hidden="true" />
+            <h2 className="font-display text-2xl font-bold text-[#171716] dark:text-[#F3F1EC]">
+              Saved Pieces
+            </h2>
+          </div>
+          {firebaseUid && (
+            <span className="text-xs font-mono text-[#6B675E] dark:text-[#9A968E] tabular-nums">
+              {savedItems.length} {savedItems.length === 1 ? 'piece' : 'pieces'}
+            </span>
+          )}
+        </div>
+
+        {!firebaseUid ? (
+          <div className="glass-surface rounded-sm p-6 sm:p-8 flex flex-col sm:flex-row sm:items-center justify-between gap-4">
+            <div>
+              <h3 className="font-display text-base font-semibold text-[#171716] dark:text-[#F3F1EC]">
+                Sync saved pieces across devices with Google SSO
+              </h3>
+              <p className="text-sm text-[#5C5851] dark:text-[#A4A097] mt-1">
+                Sign in with your Google account to bookmark studio objects and keep them synced in real time.
+              </p>
+            </div>
+            <button
+              type="button"
+              disabled={linkingGoogle}
+              onClick={handleLinkGoogle}
+              className="px-4 py-2.5 rounded-[3px] bg-[#171716] dark:bg-[#F3F1EC] text-[#FAF9F6] dark:text-[#141413] text-xs font-medium hover:bg-[#3B66F5] dark:hover:bg-[#3B66F5] dark:hover:text-white transition-colors whitespace-nowrap cursor-pointer disabled:opacity-50"
+            >
+              {linkingGoogle ? 'Connecting…' : 'Continue with Google'}
+            </button>
+          </div>
+        ) : savedItems.length === 0 ? (
+          <div className="glass-surface rounded-sm p-8 text-center">
+            <p className="text-sm text-[#5C5851] dark:text-[#A4A097]">
+              No saved studio pieces yet. Bookmark any object on its product page to keep it here.
+            </p>
+          </div>
+        ) : (
+          <div className="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-3 gap-4">
+            {savedItems.map((item) => (
+              <article
+                key={item.productId}
+                className="glass-surface rounded-sm p-4 flex items-center gap-4"
+              >
+                <button
+                  type="button"
+                  onClick={() => navigate(`/product/${item.productSlug}`)}
+                  className="w-16 h-16 rounded-[3px] overflow-hidden bg-[#E4DFD6] dark:bg-[#232328] shrink-0 cursor-pointer"
+                >
+                  <ProductImage
+                    src={item.productImage}
+                    alt={item.productName}
+                    className="w-full h-full object-cover"
+                  />
+                </button>
+                <div className="flex-1 min-w-0">
+                  <button
+                    type="button"
+                    onClick={() => navigate(`/product/${item.productSlug}`)}
+                    className="text-left font-medium text-sm text-[#171716] dark:text-[#F3F1EC] hover:text-[#3B66F5] dark:hover:text-[#7BA1FF] truncate block w-full cursor-pointer"
+                  >
+                    {item.productName}
+                  </button>
+                  <p className="font-mono text-xs text-[#6B675E] dark:text-[#9A968E] mt-0.5 tabular-nums">
+                    {formatCurrency(item.priceMinor, item.currency)}
+                  </p>
+                </div>
+                <button
+                  type="button"
+                  onClick={() => handleRemoveSaved(item.productId, item.productName)}
+                  aria-label={`Remove ${item.productName} from saved pieces`}
+                  className="p-2 rounded-[3px] text-[#6B675E] dark:text-[#9A968E] hover:text-[#B91C1C] dark:hover:text-[#F87171] hover:bg-black/5 dark:hover:bg-white/10 transition-colors cursor-pointer"
+                >
+                  <Trash2 className="w-4 h-4" aria-hidden="true" />
+                </button>
+              </article>
+            ))}
+          </div>
+        )}
+      </section>
 
       {/* Pending / Unconfirmed Payment Attempts */}
       {attempts.length > 0 && (

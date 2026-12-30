@@ -197,10 +197,27 @@ async function ensureSchemaTables(): Promise<void> {
         to_regclass('public.users') AS users_tbl,
         to_regclass('public.products') AS products_tbl,
         to_regclass('public.orders') AS orders_tbl,
-        to_regclass('public.newsletter_subscribers') AS newsletter_tbl
+        to_regclass('public.newsletter_subscribers') AS newsletter_tbl,
+        to_regclass('public.suppliers') AS suppliers_tbl,
+        to_regclass('public.supplier_products') AS supplier_products_tbl,
+        EXISTS (
+          SELECT 1
+          FROM information_schema.columns
+          WHERE table_schema = 'public'
+            AND table_name = 'products'
+            AND column_name = 'supplier_id'
+        ) AS has_supplier_col
     `);
     const row = (check as unknown as { rows?: Array<Record<string, unknown>> }).rows?.[0];
-    if (row?.users_tbl && row?.products_tbl && row?.orders_tbl && row?.newsletter_tbl) {
+    if (
+      row?.users_tbl &&
+      row?.products_tbl &&
+      row?.orders_tbl &&
+      row?.newsletter_tbl &&
+      row?.suppliers_tbl &&
+      row?.supplier_products_tbl &&
+      row?.has_supplier_col
+    ) {
       return;
     }
   } catch {
@@ -369,6 +386,59 @@ async function ensureSchemaTables(): Promise<void> {
       "updated_at" timestamp DEFAULT now() NOT NULL
     );
   `);
+
+  await db.execute(sql`
+    CREATE TABLE IF NOT EXISTS "suppliers" (
+      "id" serial PRIMARY KEY NOT NULL,
+      "user_id" integer NOT NULL UNIQUE REFERENCES "users"("id") ON DELETE cascade,
+      "company_name" text NOT NULL,
+      "contact_name" text NOT NULL,
+      "phone" text DEFAULT '' NOT NULL,
+      "gst_number" text DEFAULT '' NOT NULL,
+      "warehouse_city" text DEFAULT '' NOT NULL,
+      "payout_note" text DEFAULT '' NOT NULL,
+      "status" text DEFAULT 'active' NOT NULL,
+      "created_at" timestamp DEFAULT now() NOT NULL,
+      "updated_at" timestamp DEFAULT now() NOT NULL
+    );
+  `);
+
+  await db.execute(sql`
+    ALTER TABLE "products" ADD COLUMN IF NOT EXISTS "supplier_id" integer REFERENCES "suppliers"("id") ON DELETE set null;
+  `);
+
+  await db.execute(sql`
+    CREATE TABLE IF NOT EXISTS "supplier_products" (
+      "id" serial PRIMARY KEY NOT NULL,
+      "supplier_id" integer NOT NULL REFERENCES "suppliers"("id") ON DELETE cascade,
+      "linked_product_id" integer REFERENCES "products"("id") ON DELETE set null,
+      "category_id" integer REFERENCES "categories"("id") ON DELETE set null,
+      "name" text NOT NULL,
+      "sku" text NOT NULL,
+      "summary" text DEFAULT '' NOT NULL,
+      "description" text DEFAULT '' NOT NULL,
+      "cost_minor" integer NOT NULL,
+      "proposed_price_minor" integer NOT NULL,
+      "approved_price_minor" integer,
+      "stock" integer DEFAULT 0 NOT NULL,
+      "moq" integer DEFAULT 1 NOT NULL,
+      "lead_time_days" integer DEFAULT 7 NOT NULL,
+      "materials" text DEFAULT '' NOT NULL,
+      "dimensions" text DEFAULT '' NOT NULL,
+      "images" jsonb DEFAULT '[]'::jsonb NOT NULL,
+      "status" text DEFAULT 'draft' NOT NULL,
+      "admin_note" text DEFAULT '' NOT NULL,
+      "submitted_at" timestamp,
+      "reviewed_at" timestamp,
+      "created_at" timestamp DEFAULT now() NOT NULL,
+      "updated_at" timestamp DEFAULT now() NOT NULL
+    );
+  `);
+
+  await db.execute(sql`
+    CREATE INDEX IF NOT EXISTS "supplier_products_supplier_idx"
+      ON "supplier_products" USING btree ("supplier_id", "status");
+  `);
   } catch (err: unknown) {
     const code = (err as { code?: string; cause?: { code?: string } })?.cause?.code
       ?? (err as { code?: string })?.code;
@@ -382,31 +452,28 @@ async function ensureSchemaTables(): Promise<void> {
 async function runSeedInternal(): Promise<void> {
   await ensureSchemaTables();
 
-  // Seed default demo admin and customer accounts idempotently
-  const adminEmail = 'admin@kovagoods.com';
-  const customerEmail = 'maya@example.com';
-
+  // Revoke any legacy demo password hash if it exists in an older database
   await db
-    .insert(users)
-    .values([
-      {
-        uid: 'local_seed_admin_kova',
-        email: adminEmail,
+    .update(users)
+    .set({ passwordHash: null, updatedAt: new Date() })
+    .where(eq(users.uid, 'local_seed_admin_kova'));
+
+  // Optional env-driven admin account seeding (never hardcoded in source)
+  const seedAdminEmail = process.env.SEED_ADMIN_EMAIL?.trim().toLowerCase();
+  const seedAdminPassword = process.env.SEED_ADMIN_PASSWORD?.trim();
+  if (seedAdminEmail && seedAdminPassword && seedAdminPassword.length >= 12) {
+    await db
+      .insert(users)
+      .values({
+        uid: 'env_seed_admin_kova',
+        email: seedAdminEmail,
         name: 'KOVA Studio Admin',
-        passwordHash: hashPassword('AdminDemo123!'),
+        passwordHash: hashPassword(seedAdminPassword),
         role: 'admin',
         authProvider: 'email',
-      },
-      {
-        uid: 'local_seed_customer_maya',
-        email: customerEmail,
-        name: 'Maya Deshmukh',
-        passwordHash: hashPassword('CustomerDemo123!'),
-        role: 'customer',
-        authProvider: 'email',
-      },
-    ])
-    .onConflictDoNothing();
+      })
+      .onConflictDoNothing();
+  }
 
   // Only seed categories and products if catalogue is currently empty
   const [{ value: catCount }] = await db.select({ value: count() }).from(categories);
@@ -456,7 +523,7 @@ export async function ensureSeeded(): Promise<void> {
 }
 
 export function getAdminEmailAllowlist(): Set<string> {
-  const configured = (process.env.ADMIN_EMAILS || 'pratham28may2007@gmail.com,admin@kovagoods.com')
+  const configured = (process.env.ADMIN_EMAILS || 'pratham28may2007@gmail.com')
     .split(',')
     .map((e) => e.trim().toLowerCase())
     .filter(Boolean);

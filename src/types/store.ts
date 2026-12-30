@@ -5,6 +5,9 @@ export interface UserProfile {
   name: string;
   role: 'customer' | 'admin' | string;
   authProvider: string;
+  photoURL?: string;
+  emailVerified?: boolean;
+  firebaseSynced?: boolean;
 }
 
 export interface Category {
@@ -34,6 +37,8 @@ export interface Product {
   dimensions: string;
   isVisible: boolean;
   isFeatured: boolean;
+  supplierId?: number | null;
+  supplierName?: string | null;
   createdAt?: string;
   updatedAt?: string;
 }
@@ -146,4 +151,132 @@ export interface AdminStats {
   totalCategories: number;
   totalCustomers: number;
   totalSubscribers?: number;
+  totalSuppliers?: number;
+  pendingSubmissions?: number;
+  listedSupplierProducts?: number;
 }
+
+export type SupplierStatus = 'active' | 'pending' | 'suspended';
+
+export type SupplierListingStatus =
+  | 'draft'
+  | 'pending_review'
+  | 'changes_requested'
+  | 'approved'
+  | 'listed'
+  | 'rejected';
+
+export interface SupplierProfile {
+  id: number;
+  userId: number;
+  companyName: string;
+  contactName: string;
+  email: string;
+  phone: string;
+  gstNumber: string;
+  warehouseCity: string;
+  payoutNote: string;
+  status: SupplierStatus | string;
+  createdAt: string;
+  updatedAt: string;
+}
+
+export interface SupplierProduct {
+  id: number;
+  supplierId: number;
+  supplierCompany?: string;
+  supplierEmail?: string;
+  linkedProductId: number | null;
+  linkedProductSlug?: string | null;
+  linkedProductPriceMinor?: number | null;
+  linkedProductStock?: number | null;
+  linkedProductVisible?: boolean | null;
+  categoryId: number | null;
+  categoryName: string | null;
+  name: string;
+  sku: string;
+  summary: string;
+  description: string;
+  costMinor: number;
+  proposedPriceMinor: number;
+  approvedPriceMinor: number | null;
+  stock: number;
+  moq: number;
+  leadTimeDays: number;
+  materials: string;
+  dimensions: string;
+  images: string[];
+  status: SupplierListingStatus | string;
+  adminNote: string;
+  submittedAt: string | null;
+  reviewedAt: string | null;
+  unitsSold?: number;
+  grossRevenueMinor?: number;
+  createdAt: string;
+  updatedAt: string;
+}
+
+export interface SupplierOverviewStats {
+  totalListings: number;
+  draftCount: number;
+  pendingReviewCount: number;
+  changesRequestedCount: number;
+  approvedCount: number;
+  listedCount: number;
+  rejectedCount: number;
+  lowStockCount: number;
+  avgRetailPriceMinor: number;
+  totalWholesaleValueMinor: number;
+  totalUnitsSold: number;
+  estimatedPayoutMinor: number;
+}
+
+export interface SupplierDemandRow {
+  orderNumber: string;
+  orderDate: string;
+  fulfilmentStatus: string;
+  productName: string;
+  productSku: string;
+  quantity: number;
+  unitRetailMinor: number;
+  unitCostMinor: number;
+  estimatedPayoutMinor: number;
+  shippingCity: string;
+}
+
+export interface AdminSupplierSummary extends SupplierProfile {
+  totalListings: number;
+  pendingListings: number;
+  listedProducts: number;
+  lowStockListings: number;
+}
+
+export interface AdminUserSummary {
+  id: number;
+  uid: string;
+  name: string;
+  email: string;
+  role: 'customer' | 'supplier' | 'admin' | string;
+  authProvider: string;
+  orderCount: number;
+  totalSpentMinor: number;
+  supplierCompany: string | null;
+  createdAt: string;
+}
+
+export interface AdminPaymentAttempt {
+  id: number;
+  provider: string;
+  providerOrderId: string;
+  providerPaymentId: string | null;
+  status: string;
+  amountMinor: number;
+  currency: string;
+  customerName: string;
+  customerEmail: string;
+  orderNumber: string | null;
+  failureReason: string | null;
+  verifiedAt: string | null;
+  createdAt: string;
+}
+

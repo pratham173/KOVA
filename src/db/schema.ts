@@ -36,7 +36,7 @@ export const users = pgTable('users', {
   email: text('email').notNull().unique(),
   name: text('name').notNull(),
   passwordHash: text('password_hash'),
-  role: text('role').notNull().default('customer'), // 'customer' | 'admin'
+  role: text('role').notNull().default('customer'), // 'customer' | 'supplier' | 'admin'
   authProvider: text('auth_provider').notNull().default('email'), // 'email' | 'google'
   createdAt: timestamp('created_at').defaultNow().notNull(),
   updatedAt: timestamp('updated_at').defaultNow().notNull(),
@@ -65,6 +65,9 @@ export const categories = pgTable('categories', {
 export const products = pgTable('products', {
   id: serial('id').primaryKey(),
   categoryId: integer('category_id').references(() => categories.id, {
+    onDelete: 'set null',
+  }),
+  supplierId: integer('supplier_id').references(() => suppliers.id, {
     onDelete: 'set null',
   }),
   name: text('name').notNull(),
@@ -187,10 +190,60 @@ export const newsletterSubscribers = pgTable('newsletter_subscribers', {
   updatedAt: timestamp('updated_at').defaultNow().notNull(),
 });
 
+export const suppliers = pgTable('suppliers', {
+  id: serial('id').primaryKey(),
+  userId: integer('user_id')
+    .references(() => users.id, { onDelete: 'cascade' })
+    .notNull()
+    .unique(),
+  companyName: text('company_name').notNull(),
+  contactName: text('contact_name').notNull(),
+  phone: text('phone').notNull().default(''),
+  gstNumber: text('gst_number').notNull().default(''),
+  warehouseCity: text('warehouse_city').notNull().default(''),
+  payoutNote: text('payout_note').notNull().default(''),
+  status: text('status').notNull().default('active'), // 'active' | 'pending' | 'suspended'
+  createdAt: timestamp('created_at').defaultNow().notNull(),
+  updatedAt: timestamp('updated_at').defaultNow().notNull(),
+});
+
+export const supplierProducts = pgTable('supplier_products', {
+  id: serial('id').primaryKey(),
+  supplierId: integer('supplier_id')
+    .references(() => suppliers.id, { onDelete: 'cascade' })
+    .notNull(),
+  linkedProductId: integer('linked_product_id').references(() => products.id, {
+    onDelete: 'set null',
+  }),
+  categoryId: integer('category_id').references(() => categories.id, {
+    onDelete: 'set null',
+  }),
+  name: text('name').notNull(),
+  sku: text('sku').notNull(),
+  summary: text('summary').notNull().default(''),
+  description: text('description').notNull().default(''),
+  costMinor: integer('cost_minor').notNull(), // Wholesale/supplier unit cost in paise
+  proposedPriceMinor: integer('proposed_price_minor').notNull(), // Proposed retail price in paise
+  approvedPriceMinor: integer('approved_price_minor'), // Admin-approved retail price in paise
+  stock: integer('stock').notNull().default(0),
+  moq: integer('moq').notNull().default(1),
+  leadTimeDays: integer('lead_time_days').notNull().default(7),
+  materials: text('materials').notNull().default(''),
+  dimensions: text('dimensions').notNull().default(''),
+  images: jsonb('images').$type<string[]>().notNull().default([]),
+  status: text('status').notNull().default('draft'), // 'draft' | 'pending_review' | 'changes_requested' | 'approved' | 'listed' | 'rejected'
+  adminNote: text('admin_note').notNull().default(''),
+  submittedAt: timestamp('submitted_at'),
+  reviewedAt: timestamp('reviewed_at'),
+  createdAt: timestamp('created_at').defaultNow().notNull(),
+  updatedAt: timestamp('updated_at').defaultNow().notNull(),
+});
+
 // Drizzle Relations
 export const usersRelations = relations(users, ({ many, one }) => ({
   sessions: many(userSessions),
   cart: one(carts, { fields: [users.id], references: [carts.userId] }),
+  supplier: one(suppliers, { fields: [users.id], references: [suppliers.userId] }),
   orders: many(orders),
   paymentAttempts: many(paymentAttempts),
 }));
@@ -204,8 +257,33 @@ export const productsRelations = relations(products, ({ one, many }) => ({
     fields: [products.categoryId],
     references: [categories.id],
   }),
+  supplier: one(suppliers, {
+    fields: [products.supplierId],
+    references: [suppliers.id],
+  }),
   cartItems: many(cartItems),
   orderItems: many(orderItems),
+}));
+
+export const suppliersRelations = relations(suppliers, ({ one, many }) => ({
+  user: one(users, { fields: [suppliers.userId], references: [users.id] }),
+  products: many(products),
+  submissions: many(supplierProducts),
+}));
+
+export const supplierProductsRelations = relations(supplierProducts, ({ one }) => ({
+  supplier: one(suppliers, {
+    fields: [supplierProducts.supplierId],
+    references: [suppliers.id],
+  }),
+  category: one(categories, {
+    fields: [supplierProducts.categoryId],
+    references: [categories.id],
+  }),
+  linkedProduct: one(products, {
+    fields: [supplierProducts.linkedProductId],
+    references: [products.id],
+  }),
 }));
 
 export const cartsRelations = relations(carts, ({ one, many }) => ({

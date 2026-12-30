@@ -12,14 +12,16 @@ import {
   products,
   users,
 } from '../db/schema.ts';
-import { ensureSeeded, getAdminEmailAllowlist, getUserByEmail } from '../db/seed.ts';
+import { ensureSeeded, getUserByEmail } from '../db/seed.ts';
 import { isValidFulfilmentStatus, isValidPaymentStatus, slugify } from '../lib/commerce.ts';
 import {
+  clearSessionCookie,
   createSessionForUser,
   optionalAuth,
   requireAdmin,
   requireAuth,
   revokeSessionToken,
+  setSessionCookie,
   upsertGoogleUser,
   type AuthRequest,
 } from '../middleware/auth.ts';
@@ -45,6 +47,8 @@ import {
 } from './paymentService.ts';
 import { getPublicPaymentConfig, issueSandboxSignedCallback } from './razorpay.ts';
 import { applyPublicCatalogCache, applyPublicConfigCache } from './cacheHeaders.ts';
+import { supplierRouter } from './supplierRoutes.ts';
+import { adminExtendedRouter } from './adminExtendedRoutes.ts';
 
 export const apiRouter = express.Router();
 
@@ -418,9 +422,8 @@ apiRouter.post('/auth/signup', async (req, res) => {
       return;
     }
 
-    const adminAllowlist = getAdminEmailAllowlist();
-    const role = adminAllowlist.has(normalizedEmail) ? 'admin' : 'customer';
-
+    // Unverified email/password self-registration always receives the least-privilege customer role.
+    // Admin access is granted only via verified Google SSO or server-side env admin seeding.
     const [created] = await db
       .insert(users)
       .values({
@@ -428,12 +431,13 @@ apiRouter.post('/auth/signup', async (req, res) => {
         email: normalizedEmail,
         name,
         passwordHash: hashPassword(password),
-        role,
+        role: 'customer',
         authProvider: 'email',
       })
       .returning();
 
     const token = await createSessionForUser(created.id);
+    setSessionCookie(req, res, token);
     const cart = await mergeGuestCartIntoUserCart({
       userId: created.id,
       guestToken,
@@ -476,6 +480,7 @@ apiRouter.post('/auth/login', async (req, res) => {
     }
 
     const token = await createSessionForUser(user.id);
+    setSessionCookie(req, res, token);
     const cart = await mergeGuestCartIntoUserCart({
       userId: user.id,
       guestToken,
@@ -512,26 +517,48 @@ apiRouter.post('/auth/google', async (req, res) => {
     return;
   }
 
+  let decoded;
   try {
-    const decoded = await verifyFirebaseIdToken(idToken);
+    decoded = await verifyFirebaseIdToken(idToken);
+  } catch (error) {
+    console.error('POST /api/auth/google token verification failed:', error);
+    const msg = error instanceof Error ? error.message : '';
+    if (msg.toLowerCase().includes('expired')) {
+      res.status(401).json({ error: 'Your Google Sign-In session expired. Please try again.' });
+      return;
+    }
+    res.status(401).json({ error: 'Unable to verify Google Sign-In token. Please try signing in again.' });
+    return;
+  }
+
+  let user;
+  try {
     const email = decoded.email || `${decoded.uid}@google.local`;
     const name = decoded.name || email.split('@')[0] || 'Customer';
-    const user = await upsertGoogleUser(decoded.uid, email, name);
+    user = await upsertGoogleUser(decoded.uid, email, name, Boolean(decoded.email_verified));
+  } catch (error) {
+    console.error('POST /api/auth/google user sync failed:', error);
+    res
+      .status(500)
+      .json({ error: 'Google Sign-In succeeded, but syncing your account failed. Please retry.' });
+    return;
+  }
 
-    const guestToken =
-      typeof req.body?.guestToken === 'string' ? req.body.guestToken : undefined;
-    const guestItems = Array.isArray(req.body?.guestItems) ? req.body.guestItems : undefined;
+  const guestToken =
+    typeof req.body?.guestToken === 'string' ? req.body.guestToken : undefined;
+  const guestItems = Array.isArray(req.body?.guestItems) ? req.body.guestItems : undefined;
 
+  try {
     const cart = await mergeGuestCartIntoUserCart({
       userId: user.id,
       guestToken,
       fallbackItems: guestItems,
     });
-
     res.json({ user, cart });
   } catch (error) {
-    console.error('POST /api/auth/google failed:', error);
-    res.status(401).json({ error: 'Unable to verify Google Sign-In token.' });
+    console.error('POST /api/auth/google cart merge failed, loading user cart instead:', error);
+    const fallbackCart = await loadHydratedCart({ userId: user.id });
+    res.json({ user, cart: fallbackCart });
   }
 });
 
@@ -539,7 +566,12 @@ apiRouter.post('/auth/logout', optionalAuth, async (req: AuthRequest, res) => {
   if (req.authToken) {
     await revokeSessionToken(req.authToken);
   }
+  clearSessionCookie(req, res);
   res.json({ ok: true });
+});
+
+apiRouter.get('/auth/session', optionalAuth, async (req: AuthRequest, res) => {
+  res.json({ user: req.dbUser ?? null });
 });
 
 apiRouter.get('/auth/me', requireAuth, async (req: AuthRequest, res) => {
@@ -585,7 +617,15 @@ apiRouter.post('/cart/items', optionalAuth, async (req: AuthRequest, res) => {
     });
     res.json({ cart });
   } catch (error: any) {
-    res.status(400).json({ error: error.message || 'Unable to add item to cart.' });
+    const msg = error instanceof Error ? error.message : '';
+    const isClientError =
+      msg.includes('stock') || msg.includes('available') || msg.includes('Missing cart session');
+    if (isClientError) {
+      res.status(400).json({ error: msg });
+      return;
+    }
+    console.error('POST /api/cart/items failed:', error);
+    res.status(500).json({ error: 'Unable to add item to cart right now. Please try again.' });
   }
 });
 
@@ -612,7 +652,15 @@ apiRouter.patch('/cart/items/:productId', optionalAuth, async (req: AuthRequest,
     });
     res.json({ cart });
   } catch (error: any) {
-    res.status(400).json({ error: error.message || 'Unable to update cart quantity.' });
+    const msg = error instanceof Error ? error.message : '';
+    const isClientError =
+      msg.includes('stock') || msg.includes('available') || msg.includes('Missing cart session');
+    if (isClientError) {
+      res.status(400).json({ error: msg });
+      return;
+    }
+    console.error('PATCH /api/cart/items/:productId failed:', error);
+    res.status(500).json({ error: 'Unable to update cart quantity right now. Please try again.' });
   }
 });
 
@@ -1037,8 +1085,19 @@ apiRouter.get('/orders/:orderNumber', requireAuth, async (req: AuthRequest, res)
 apiRouter.get('/admin/overview', requireAdmin, async (_req, res) => {
   try {
     const [allOrders, allProducts, allUsers, allCategories, allSubscribers] = await Promise.all([
-      db.select().from(orders),
-      db.select().from(products),
+      db
+        .select({
+          totalMinor: orders.totalMinor,
+          fulfilmentStatus: orders.fulfilmentStatus,
+        })
+        .from(orders),
+      db
+        .select({
+          id: products.id,
+          stock: products.stock,
+          isVisible: products.isVisible,
+        })
+        .from(products),
       db.select({ id: users.id, role: users.role }).from(users),
       db.select({ id: categories.id }).from(categories),
       db.select({ id: newsletterSubscribers.id }).from(newsletterSubscribers),
@@ -1524,3 +1583,8 @@ apiRouter.delete('/admin/newsletter/:id', requireAdmin, async (req, res) => {
     res.status(500).json({ error: 'Unable to remove subscriber.' });
   }
 });
+
+// Mount dedicated Supplier Portal and Extended Admin Portal routers
+apiRouter.use('/supplier', supplierRouter);
+apiRouter.use('/admin', adminExtendedRouter);
+

@@ -1,0 +1,249 @@
+rules_version = '2';
+
+service cloud.firestore {
+  match /databases/{database}/documents {
+
+    // ===============================================================
+    // Core Helper Functions
+    // ===============================================================
+
+    function incoming() {
+      return request.resource.data;
+    }
+
+    function existing() {
+      return resource.data;
+    }
+
+    function isSignedIn() {
+      return request.auth != null;
+    }
+
+    function isVerified() {
+      return isSignedIn() && request.auth.token.email_verified == true;
+    }
+
+    function isOwner(userId) {
+      return isSignedIn() && request.auth.uid == userId;
+    }
+
+    function isValidId(id) {
+      return id is string
+        && id.size() >= 1
+        && id.size() <= 128
+        && id.matches('^[a-zA-Z0-9_-]+$');
+    }
+
+    function isValidNumericId(id) {
+      return id is string
+        && id.size() >= 1
+        && id.size() <= 10
+        && id.matches('^[0-9]+$');
+    }
+
+    function isAdmin() {
+      return isVerified() && (
+        exists(/databases/$(database)/documents/admins/$(request.auth.uid)) ||
+        request.auth.token.email == 'pratham28may2007@gmail.com'
+      );
+    }
+
+    function isValidOptionalHttpsUrl(url) {
+      return url is string
+        && url.size() <= 2048
+        && (url == '' || url.matches('^https://.*'));
+    }
+
+    function isValidAssetPathOrHttpsUrl(url) {
+      return url is string
+        && url.size() <= 2048
+        && (url == '' || url.matches('^(https://|/).*'));
+    }
+
+    function isValidEmail(email) {
+      return email is string
+        && email.size() >= 3
+        && email.size() <= 254
+        && email.matches('^[a-zA-Z0-9._%+-]+@[a-zA-Z0-9.-]+\\.[a-zA-Z]{2,}$');
+    }
+
+    // ===============================================================
+    // Domain Validators
+    // ===============================================================
+
+    function isValidUserProfile(data, userId) {
+      return data.keys().hasOnly([
+          'uid',
+          'email',
+          'displayName',
+          'photoURL',
+          'provider',
+          'role',
+          'emailVerified',
+          'createdAt',
+          'updatedAt',
+          'lastLoginAt'
+        ])
+        && data.keys().hasAll([
+          'uid',
+          'email',
+          'displayName',
+          'photoURL',
+          'provider',
+          'role',
+          'emailVerified',
+          'createdAt',
+          'updatedAt',
+          'lastLoginAt'
+        ])
+        && data.uid is string
+        && data.uid == userId
+        && data.uid.size() >= 1
+        && data.uid.size() <= 128
+        && isValidEmail(data.email)
+        && data.displayName is string
+        && data.displayName.size() >= 1
+        && data.displayName.size() <= 120
+        && isValidOptionalHttpsUrl(data.photoURL)
+        && data.provider is string
+        && data.provider in ['google.com', 'password']
+        && data.role is string
+        && data.role in ['customer', 'admin']
+        && data.emailVerified is bool
+        && data.createdAt is timestamp
+        && data.updatedAt is timestamp
+        && data.lastLoginAt is timestamp;
+    }
+
+    function isValidUserCreate(userId) {
+      return isVerified()
+        && isValidId(userId)
+        && isOwner(userId)
+        && isValidUserProfile(incoming(), userId)
+        && incoming().email == request.auth.token.email
+        && incoming().emailVerified == true
+        && (incoming().role == 'customer' || isAdmin())
+        && incoming().createdAt == request.time
+        && incoming().updatedAt == request.time
+        && incoming().lastLoginAt == request.time;
+    }
+
+    function isOwnerProfileSync(userId) {
+      return isVerified()
+        && isOwner(userId)
+        && incoming().diff(existing()).affectedKeys().hasOnly([
+          'displayName',
+          'photoURL',
+          'provider',
+          'emailVerified',
+          'updatedAt',
+          'lastLoginAt'
+        ])
+        && incoming().uid == existing().uid
+        && incoming().email == existing().email
+        && incoming().role == existing().role
+        && incoming().createdAt == existing().createdAt
+        && incoming().emailVerified == true
+        && incoming().updatedAt == request.time
+        && (incoming().lastLoginAt == existing().lastLoginAt || incoming().lastLoginAt == request.time);
+    }
+
+    function isAdminRoleUpdate() {
+      return isAdmin()
+        && incoming().diff(existing()).affectedKeys().hasOnly(['role', 'updatedAt'])
+        && incoming().uid == existing().uid
+        && incoming().email == existing().email
+        && incoming().createdAt == existing().createdAt
+        && incoming().updatedAt == request.time;
+    }
+
+    function isValidSavedItem(data, productId) {
+      return data.keys().hasOnly([
+          'productId',
+          'productSlug',
+          'productName',
+          'productImage',
+          'priceMinor',
+          'currency',
+          'savedAt'
+        ])
+        && data.keys().hasAll([
+          'productId',
+          'productSlug',
+          'productName',
+          'productImage',
+          'priceMinor',
+          'currency',
+          'savedAt'
+        ])
+        && data.productId is int
+        && data.productId >= 1
+        && string(data.productId) == productId
+        && data.productSlug is string
+        && data.productSlug.size() >= 1
+        && data.productSlug.size() <= 160
+        && data.productSlug.matches('^[a-z0-9-]+$')
+        && data.productName is string
+        && data.productName.size() >= 1
+        && data.productName.size() <= 160
+        && isValidAssetPathOrHttpsUrl(data.productImage)
+        && data.priceMinor is int
+        && data.priceMinor >= 0
+        && data.currency is string
+        && data.currency in ['INR', 'USD']
+        && data.savedAt is timestamp
+        && data.savedAt == request.time;
+    }
+
+    function isValidAdminRole(data, userId) {
+      return data.keys().hasOnly(['uid', 'email', 'grantedAt'])
+        && data.keys().hasAll(['uid', 'email', 'grantedAt'])
+        && data.uid is string
+        && data.uid == userId
+        && data.uid.size() >= 1
+        && data.uid.size() <= 128
+        && isValidEmail(data.email)
+        && data.grantedAt is timestamp
+        && data.grantedAt == request.time;
+    }
+
+    // ===============================================================
+    // Collection Rules
+    // ===============================================================
+
+    match /users/{userId} {
+      allow get: if isOwner(userId) || isAdmin();
+      allow list: if isAdmin();
+      allow create: if isValidUserCreate(userId);
+      allow update: if isValidUserProfile(incoming(), userId)
+        && (isOwnerProfileSync(userId) || isAdminRoleUpdate());
+      allow delete: if isOwner(userId) || isAdmin();
+
+      match /savedItems/{productId} {
+        allow get: if isOwner(userId) || isAdmin();
+        allow list: if isOwner(userId) || isAdmin();
+        allow create: if isVerified()
+          && isOwner(userId)
+          && isValidNumericId(productId)
+          && isValidSavedItem(incoming(), productId);
+        allow update: if false;
+        allow delete: if isOwner(userId) || isAdmin();
+      }
+    }
+
+    match /admins/{userId} {
+      allow get: if isOwner(userId) || isAdmin();
+      allow list: if isAdmin();
+      allow create: if isAdmin()
+        && isValidId(userId)
+        && isValidAdminRole(incoming(), userId);
+      allow update: if false;
+      allow delete: if isAdmin();
+    }
+
+    // Global deny-all catch-all for any unspecified path
+    match /{document=**} {
+      allow read, write: if false;
+    }
+  }
+}

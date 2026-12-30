@@ -2,6 +2,7 @@ import { Suspense, lazy } from 'react';
 import { AnimatePresence, MotionConfig, motion } from 'motion/react';
 import { Check, AlertTriangle, X } from 'lucide-react';
 import { StoreProvider, useStore } from './context/StoreContext';
+import { ErrorBoundary } from './components/ErrorBoundary';
 import { Navbar } from './components/Navbar';
 import { HomeView } from './components/HomeView';
 
@@ -20,8 +21,14 @@ const CheckoutView = lazy(() =>
 const AccountView = lazy(() =>
   import('./components/AccountView').then((m) => ({ default: m.AccountView }))
 );
-const AdminView = lazy(() =>
-  import('./components/AdminView').then((m) => ({ default: m.AdminView }))
+const SupplierLoginView = lazy(() =>
+  import('./components/SupplierLoginView').then((m) => ({ default: m.SupplierLoginView }))
+);
+const SupplierPortalView = lazy(() =>
+  import('./components/SupplierPortalView').then((m) => ({ default: m.SupplierPortalView }))
+);
+const AdminPortalView = lazy(() =>
+  import('./components/AdminPortalView').then((m) => ({ default: m.AdminPortalView }))
 );
 
 const PAGE_EASE: [number, number, number, number] = [0.16, 1, 0.3, 1];
@@ -44,6 +51,11 @@ function RouteFallback() {
 function AppRouter() {
   const { path, toast, dismissToast } = useStore();
   const pathname = path.split('?')[0].replace(/\/+$/, '') || '/';
+  const isStandaloneShell =
+    pathname === '/supplier' ||
+    pathname.startsWith('/supplier/') ||
+    pathname === '/admin' ||
+    pathname.startsWith('/admin/');
 
   let view = <HomeView />;
   let routeKey = pathname;
@@ -66,21 +78,25 @@ function AppRouter() {
     routeKey = `/account/orders/${orderNumber}`;
   } else if (pathname === '/account') {
     view = <AccountView />;
+  } else if (pathname === '/supplier/login') {
+    view = <SupplierLoginView />;
+  } else if (pathname === '/supplier') {
+    view = <SupplierPortalView />;
   } else if (pathname === '/admin') {
-    view = <AdminView />;
+    view = <AdminPortalView />;
   }
 
   return (
     <div className="min-h-screen text-[#171716] dark:text-[#F3F1EC] selection:bg-[#3B66F5] selection:text-white transition-colors duration-200">
-      <Navbar />
+      {!isStandaloneShell && <Navbar />}
 
       <AnimatePresence mode="wait" initial={false}>
         <motion.div
           key={routeKey}
-          initial={{ opacity: 0, y: 8 }}
+          initial={{ opacity: 0, y: isStandaloneShell ? 0 : 8 }}
           animate={{ opacity: 1, y: 0 }}
-          exit={{ opacity: 0, y: -6 }}
-          transition={{ duration: 0.26, ease: PAGE_EASE }}
+          exit={{ opacity: 0, y: isStandaloneShell ? 0 : -6 }}
+          transition={{ duration: isStandaloneShell ? 0.16 : 0.26, ease: PAGE_EASE }}
         >
           <Suspense fallback={<RouteFallback />}>{view}</Suspense>
         </motion.div>
@@ -144,10 +160,12 @@ function AppRouter() {
 
 export default function App() {
   return (
-    <MotionConfig reducedMotion="user">
-      <StoreProvider>
-        <AppRouter />
-      </StoreProvider>
-    </MotionConfig>
+    <ErrorBoundary>
+      <MotionConfig reducedMotion="user">
+        <StoreProvider>
+          <AppRouter />
+        </StoreProvider>
+      </MotionConfig>
+    </ErrorBoundary>
   );
 }

@@ -1,37 +1,28 @@
 const GUEST_TOKEN_KEY = 'kova_guest_cart_token';
 const GUEST_ITEMS_BACKUP_KEY = 'kova_guest_cart_backup';
-const SESSION_TOKEN_KEY = 'kova_session_token';
 
-// Firebase ID tokens are stored ONLY in memory (never in localStorage)
+// Auth tokens are held strictly in JS memory (never written to localStorage or sessionStorage).
+// Server-issued email sessions also persist across page reloads via an HttpOnly cookie.
 let inMemoryFirebaseToken: string | null = null;
+let inMemorySessionToken: string | null = null;
 
 export function setFirebaseIdToken(token: string | null): void {
   inMemoryFirebaseToken = token;
 }
 
 export function getSessionToken(): string | null {
-  try {
-    return window.sessionStorage.getItem(SESSION_TOKEN_KEY);
-  } catch {
-    return null;
-  }
+  return inMemorySessionToken;
 }
 
 export function setSessionToken(token: string | null): void {
-  try {
-    if (token) {
-      window.sessionStorage.setItem(SESSION_TOKEN_KEY, token);
-    } else {
-      window.sessionStorage.removeItem(SESSION_TOKEN_KEY);
-    }
-  } catch {
-    // Ignore storage restriction errors
-  }
+  inMemorySessionToken = token;
 }
 
 export function getActiveAuthToken(): string | null {
-  return inMemoryFirebaseToken || getSessionToken();
+  return inMemoryFirebaseToken || inMemorySessionToken;
 }
+
+let inMemoryGuestToken: string | null = null;
 
 export function getOrCreateGuestToken(): string {
   try {
@@ -43,7 +34,14 @@ export function getOrCreateGuestToken(): string {
     window.localStorage.setItem(GUEST_TOKEN_KEY, generated);
     return generated;
   } catch {
-    return 'guest_ephemeral_session';
+    if (!inMemoryGuestToken) {
+      const rand =
+        typeof crypto !== 'undefined' && typeof crypto.randomUUID === 'function'
+          ? crypto.randomUUID().replace(/-/g, '')
+          : `${Date.now()}_${Math.random().toString(36).slice(2, 12)}`;
+      inMemoryGuestToken = `guest_${rand}`;
+    }
+    return inMemoryGuestToken;
   }
 }
 
@@ -110,9 +108,11 @@ export async function apiFetch<T>(
     headers.set('Authorization', `Bearer ${token}`);
   }
   headers.set('x-guest-cart-token', getOrCreateGuestToken());
+  headers.set('X-Requested-With', 'fetch');
 
   const response = await fetch(path, {
     ...options,
+    credentials: 'same-origin',
     headers,
   });
 
