@@ -3,7 +3,6 @@
   "framework": "vite",
   "buildCommand": "npm run build",
   "outputDirectory": "dist",
-  "cleanUrls": true,
   "trailingSlash": false,
   "functions": {
     "api/index.mjs": {
@@ -66,7 +65,7 @@
       "destination": "/api?__route=$1"
     },
     {
-      "source": "/((?!api(?:/|$)|assets/|src/assets/|robots\\.txt|favicon\\.ico).*)",
+      "source": "/((?!api$|api/|assets/|src/assets/|robots\\.txt|favicon\\.ico).*)",
       "destination": "/index.html"
     }
   ]
