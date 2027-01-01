@@ -109,8 +109,17 @@ function triggerDownload(filename: string, content: string, mime = 'text/csv;cha
 }
 
 export function AdminPortalView() {
-  const { user, authReady, theme, toggleTheme, loginWithEmail, loginWithGoogle, logout, showToast } =
-    useStore();
+  const {
+    user,
+    authReady,
+    theme,
+    toggleTheme,
+    loginWithEmail,
+    loginWithGoogle,
+    logout,
+    showToast,
+    bumpCatalogVersion,
+  } = useStore();
 
   // Standalone login gate state
   const [loginEmail, setLoginEmail] = useState('');
@@ -296,6 +305,7 @@ export function AdminPortalView() {
         'success'
       );
       setReviewing(null);
+      bumpCatalogVersion();
       await loadAll();
     } catch (err: any) {
       showToast(err.message || 'Review update failed.', 'error');
@@ -317,6 +327,7 @@ export function AdminPortalView() {
         }),
       });
       showToast(`${item.sku} approved and published live instantly.`, 'success');
+      bumpCatalogVersion();
       await loadAll({ silent: true });
     } catch (err: any) {
       showToast(err.message || 'Instant approval failed.', 'error');
@@ -329,6 +340,7 @@ export function AdminPortalView() {
     try {
       await apiFetch(`/api/admin/supplier-products/${item.id}`, { method: 'DELETE' });
       showToast(`${item.sku} submission removed.`);
+      bumpCatalogVersion();
       await loadAll({ silent: true });
     } catch (err: any) {
       showToast(err.message || 'Unable to remove submission.', 'error');
@@ -1142,7 +1154,10 @@ export function AdminPortalView() {
               mode={tab}
               products={products}
               categories={categories}
-              onRefresh={loadAll}
+              onRefresh={async () => {
+                bumpCatalogVersion();
+                await loadAll();
+              }}
               onNotify={showToast}
             />
           )}

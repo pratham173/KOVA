@@ -31,6 +31,9 @@ const SupplierPortalView = lazy(() =>
 const AdminPortalView = lazy(() =>
   import('./components/AdminPortalView').then((m) => ({ default: m.AdminPortalView }))
 );
+const DeskStudioView = lazy(() =>
+  import('./components/DeskStudioView').then((m) => ({ default: m.DeskStudioView }))
+);
 const StudioChatbot = lazy(() =>
   import('./components/StudioChatbot').then((m) => ({ default: m.StudioChatbot }))
 );
@@ -65,7 +68,10 @@ function AppRouter() {
     lowerPathname.startsWith(`${ADMIN_PORTAL_PATH}/`) ||
     hashPath === ADMIN_PORTAL_PATH;
   const isStandaloneShell =
-    pathname === '/supplier' || pathname.startsWith('/supplier/') || isAdminRoute;
+    pathname === '/supplier' ||
+    pathname.startsWith('/supplier/') ||
+    pathname === '/desk-studio' ||
+    isAdminRoute;
 
   let view = <HomeView />;
   let routeKey = pathname;
@@ -95,6 +101,8 @@ function AppRouter() {
     view = <SupplierLoginView />;
   } else if (pathname === '/supplier') {
     view = <SupplierPortalView />;
+  } else if (pathname === '/desk-studio') {
+    view = <DeskStudioView />;
   }
 
   return (

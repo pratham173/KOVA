@@ -1,6 +1,7 @@
 import express from 'express';
 import { apiRouter } from './routes.ts';
 import { applyPrivateNoStore } from './cacheHeaders.ts';
+import { handleImageProxy } from './imageProxy.ts';
 
 export function createApiApp(): express.Express {
   const app = express();
@@ -13,6 +14,10 @@ export function createApiApp(): express.Express {
     res.setHeader('X-Content-Type-Options', 'nosniff');
     res.setHeader('Referrer-Policy', 'strict-origin-when-cross-origin');
     next();
+  });
+
+  app.get('/api/image-proxy', (req, res) => {
+    void handleImageProxy(req, res);
   });
 
   app.use('/api', (_req, res, next) => {

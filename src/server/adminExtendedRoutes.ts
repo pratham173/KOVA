@@ -18,6 +18,7 @@ import { slugify } from '../lib/commerce.ts';
 import { resolveAdminReviewAction } from '../lib/supplierWorkflow.ts';
 import { requireAdmin, type AuthRequest } from '../middleware/auth.ts';
 import { hashPassword } from './paymentCrypto.ts';
+import { invalidateChatCatalogCache } from './chatRoutes.ts';
 
 export const adminExtendedRouter = express.Router();
 
@@ -484,6 +485,9 @@ adminExtendedRouter.patch('/supplier-products/:id/review', async (req, res) => {
       return { updated: updatedRow, linkedProductId: currentLinkedProductId };
     });
 
+    if (shouldPublishToStore) {
+      invalidateChatCatalogCache();
+    }
     res.json({ submission: updated, publishedProductId: shouldPublishToStore ? linkedProductId : null });
   } catch (error) {
     console.error('PATCH /api/admin/supplier-products/:id/review failed:', error);

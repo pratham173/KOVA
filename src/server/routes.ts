@@ -49,7 +49,7 @@ import { getPublicPaymentConfig, issueSandboxSignedCallback } from './razorpay.t
 import { applyPublicCatalogCache, applyPublicConfigCache } from './cacheHeaders.ts';
 import { supplierRouter } from './supplierRoutes.ts';
 import { adminExtendedRouter } from './adminExtendedRoutes.ts';
-import { chatRouter } from './chatRoutes.ts';
+import { chatRouter, invalidateChatCatalogCache } from './chatRoutes.ts';
 
 export const apiRouter = express.Router();
 
@@ -233,7 +233,7 @@ apiRouter.get('/products', async (req, res) => {
           ? [desc(products.priceMinor), asc(products.name)]
           : sort === 'newest'
             ? [desc(products.createdAt), asc(products.name)]
-            : [desc(products.isFeatured), asc(products.id)];
+            : [desc(products.isFeatured), desc(products.createdAt), asc(products.id)];
 
     const rows = await db
       .select({
@@ -1202,6 +1202,7 @@ apiRouter.post('/admin/products', requireAdmin, async (req, res) => {
       })
       .returning();
 
+    invalidateChatCatalogCache();
     res.status(201).json({ product: created });
   } catch (error: any) {
     const pgCode = error?.code || error?.cause?.code;
@@ -1251,6 +1252,7 @@ apiRouter.patch('/admin/products/:id', requireAdmin, async (req, res) => {
       return;
     }
 
+    invalidateChatCatalogCache();
     res.json({ product: updated });
   } catch (error: any) {
     const pgCode = error?.code || error?.cause?.code;
@@ -1281,6 +1283,7 @@ apiRouter.delete('/admin/products/:id', requireAdmin, async (req, res) => {
       return;
     }
 
+    invalidateChatCatalogCache();
     res.json({ deletedId: deleted.id });
   } catch (error) {
     console.error('DELETE /api/admin/products/:id failed:', error);
@@ -1337,6 +1340,7 @@ apiRouter.post('/admin/categories', requireAdmin, async (req, res) => {
       })
       .returning();
 
+    invalidateChatCatalogCache();
     res.status(201).json({ category: created });
   } catch (error: any) {
     const pgCode = error?.code || error?.cause?.code;
@@ -1382,6 +1386,7 @@ apiRouter.patch('/admin/categories/:id', requireAdmin, async (req, res) => {
       return;
     }
 
+    invalidateChatCatalogCache();
     res.json({ category: updated });
   } catch (error: any) {
     const pgCode = error?.code || error?.cause?.code;
@@ -1412,6 +1417,7 @@ apiRouter.delete('/admin/categories/:id', requireAdmin, async (req, res) => {
       return;
     }
 
+    invalidateChatCatalogCache();
     res.json({ deletedId: deleted.id });
   } catch (error) {
     console.error('DELETE /api/admin/categories/:id failed:', error);

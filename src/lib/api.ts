@@ -110,8 +110,13 @@ export async function apiFetch<T>(
   headers.set('x-guest-cart-token', getOrCreateGuestToken());
   headers.set('X-Requested-With', 'fetch');
 
+  const method = (options.method || 'GET').toUpperCase();
+  const isCatalogRead =
+    method === 'GET' && (path.startsWith('/api/products') || path.startsWith('/api/categories'));
+
   const response = await fetch(path, {
     ...options,
+    cache: options.cache ?? (isCatalogRead ? 'no-store' : undefined),
     credentials: 'same-origin',
     headers,
   });

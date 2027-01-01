@@ -18,12 +18,13 @@ function createMockRes() {
   };
 }
 
-test('applyPublicCatalogCache sets s-maxage and stale-while-revalidate for Vercel CDN', () => {
+test('applyPublicCatalogCache disables stale CDN caching so new products go live immediately', () => {
   const res = createMockRes();
   applyPublicCatalogCache(res);
   assert.equal(res.headers['Cache-Control'], CACHE_HEADERS.PUBLIC_CATALOG);
-  assert.match(res.headers['Vercel-CDN-Cache-Control'], /s-maxage=120/);
-  assert.match(res.headers['Vercel-CDN-Cache-Control'], /stale-while-revalidate=600/);
+  assert.match(res.headers['Cache-Control'], /no-cache/);
+  assert.match(res.headers['Cache-Control'], /must-revalidate/);
+  assert.equal(res.headers['Vercel-CDN-Cache-Control'], 'no-store');
 });
 
 test('applyPublicConfigCache sets longer edge TTL for public payment configuration', () => {

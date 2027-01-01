@@ -3,6 +3,7 @@ import { motion } from 'motion/react';
 import {
   ArrowRight,
   ArrowUpRight,
+  Box,
   Check,
   ChevronDown,
   CornerDownLeft,
@@ -125,6 +126,14 @@ export function HomeView() {
     setSelectedCategory(initialCategory);
   }, [initialCategory]);
 
+  const [focusTick, setFocusTick] = useState(0);
+
+  useEffect(() => {
+    const onFocus = () => setFocusTick((t) => t + 1);
+    window.addEventListener('focus', onFocus);
+    return () => window.removeEventListener('focus', onFocus);
+  }, []);
+
   useEffect(() => {
     let active = true;
     apiFetch<{ categories: Category[] }>('/api/categories')
@@ -137,11 +146,11 @@ export function HomeView() {
     return () => {
       active = false;
     };
-  }, [catalogVersion]);
+  }, [catalogVersion, focusTick]);
 
   useEffect(() => {
     let active = true;
-    setLoading(true);
+    if (products.length === 0) setLoading(true);
     setError(null);
 
     const params = new URLSearchParams();
@@ -175,13 +184,13 @@ export function HomeView() {
             setLoading(false);
           }
         });
-    }, 90);
+    }, 60);
 
     return () => {
       active = false;
       window.clearTimeout(timer);
     };
-  }, [selectedCategory, searchQuery, inStockOnly, maxPrice, sortBy, catalogVersion]);
+  }, [selectedCategory, searchQuery, inStockOnly, maxPrice, sortBy, catalogVersion, focusTick]);
 
   const handleQuickAdd = async (product: Product) => {
     setAddingId(product.id);
@@ -297,7 +306,7 @@ export function HomeView() {
                 Spun aluminum lamps, high-fired stoneware, and milled desk goods.
               </h1>
 
-              <div className="pt-1 flex flex-wrap items-center gap-4">
+              <div className="pt-1 flex flex-wrap items-center gap-3.5">
                 <SplitActionButton
                   label="Explore Collection"
                   variant="frosted"
@@ -305,7 +314,16 @@ export function HomeView() {
                     document.getElementById('catalogue')?.scrollIntoView({ behavior: 'smooth' });
                   }}
                 />
-                <span className="text-xs text-white/75">
+                <button
+                  type="button"
+                  data-testid="hero-3d-layout-btn"
+                  onClick={() => navigate('/desk-studio')}
+                  className="h-11 px-4 rounded-[3px] border border-white/28 bg-white/12 hover:bg-white/22 text-white text-sm font-medium backdrop-blur-md flex items-center gap-2 transition-colors cursor-pointer"
+                >
+                  <Box className="w-4 h-4" aria-hidden="true" />
+                  <span>3D Desk Layout</span>
+                </button>
+                <span className="text-xs text-white/75 w-full sm:w-auto">
                   Complimentary courier over ₹5,000 · Cash on Delivery available
                 </span>
               </div>
@@ -604,20 +622,36 @@ export function HomeView() {
                   whileHover={{ y: -3 }}
                   className="group glass-surface rounded-sm overflow-hidden flex flex-col transition-shadow duration-200"
                 >
-                  <a
-                    href={`/product/${product.slug}`}
-                    onClick={(e) => {
-                      e.preventDefault();
-                      navigate(`/product/${product.slug}`);
-                    }}
-                    className="block aspect-[4/3] overflow-hidden bg-[#EAE5DC] dark:bg-[#1E1E22] relative"
-                  >
-                    <ProductImage
-                      src={product.images[0]}
-                      alt={product.name}
-                      className="w-full h-full object-cover transition-transform duration-500 ease-out group-hover:scale-[1.04]"
-                    />
-                  </a>
+                  <div className="block aspect-[4/3] overflow-hidden bg-[#EAE5DC] dark:bg-[#1E1E22] relative">
+                    <a
+                      href={`/product/${product.slug}`}
+                      onClick={(e) => {
+                        e.preventDefault();
+                        navigate(`/product/${product.slug}`);
+                      }}
+                      className="block w-full h-full"
+                    >
+                      <ProductImage
+                        src={product.images[0]}
+                        alt={product.name}
+                        className="w-full h-full object-cover transition-transform duration-500 ease-out group-hover:scale-[1.04]"
+                      />
+                    </a>
+                    <button
+                      type="button"
+                      data-testid={`card-3d-btn-${product.slug}`}
+                      onClick={(e) => {
+                        e.stopPropagation();
+                        navigate(`/desk-studio?product=${encodeURIComponent(product.slug)}`);
+                      }}
+                      aria-label={`View ${product.name} in 3D Desk Layout`}
+                      title="View in 3D"
+                      className="absolute top-2.5 right-2.5 h-7 px-2 rounded-[2px] border border-white/30 bg-[#171716]/72 hover:bg-[#3B66F5] text-white text-[10px] font-semibold tracking-[0.06em] uppercase backdrop-blur-md flex items-center gap-1 transition-colors cursor-pointer shadow-sm"
+                    >
+                      <Box className="w-3 h-3" aria-hidden="true" />
+                      <span>3D</span>
+                    </button>
+                  </div>
 
                   <div className="p-4 flex-1 flex flex-col justify-between gap-4">
                     <div>

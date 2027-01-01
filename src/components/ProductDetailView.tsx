@@ -1,5 +1,5 @@
 import { useEffect, useState } from 'react';
-import { ArrowLeft, Banknote, Bookmark, Check, Minus, Plus, ShieldCheck, Truck } from 'lucide-react';
+import { ArrowLeft, Banknote, Bookmark, Box, Check, Minus, Plus, ShieldCheck, Truck } from 'lucide-react';
 import { motion } from 'motion/react';
 import { useStore } from '../context/StoreContext';
 import { apiFetch } from '../lib/api';
@@ -283,6 +283,16 @@ export function ProductDetailView({ slug }: ProductDetailViewProps) {
                 />
               </button>
             </div>
+
+            <button
+              type="button"
+              data-testid="pdp-3d-layout-btn"
+              onClick={() => navigate(`/desk-studio?product=${encodeURIComponent(product.slug)}`)}
+              className="w-full h-11 px-4 rounded-[3px] border border-[#171716]/18 dark:border-white/18 bg-white/65 dark:bg-white/[0.04] hover:border-[#3B66F5] hover:text-[#3B66F5] dark:hover:text-[#7BA1FF] text-[#171716] dark:text-[#F3F1EC] text-sm font-medium flex items-center justify-center gap-2 transition-colors cursor-pointer"
+            >
+              <Box className="w-4 h-4" aria-hidden="true" />
+              <span>View in 3D Desk Layout</span>
+            </button>
           </div>
 
           {/* Specifications */}

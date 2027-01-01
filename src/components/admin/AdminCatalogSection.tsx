@@ -27,6 +27,7 @@ export function AdminCatalogSection({
 }: AdminCatalogSectionProps) {
   const [prodModalOpen, setProdModalOpen] = useState(false);
   const [savingProd, setSavingProd] = useState(false);
+  const [prodError, setProdError] = useState<string | null>(null);
   const [prodForm, setProdForm] = useState({
     id: null as number | null,
     name: '',
@@ -52,6 +53,7 @@ export function AdminCatalogSection({
   const [savingCat, setSavingCat] = useState(false);
 
   const openNewProduct = () => {
+    setProdError(null);
     setProdForm({
       id: null,
       name: '',
@@ -71,6 +73,7 @@ export function AdminCatalogSection({
   };
 
   const openEditProduct = (p: Product) => {
+    setProdError(null);
     setProdForm({
       id: p.id,
       name: p.name,
@@ -91,6 +94,7 @@ export function AdminCatalogSection({
 
   const saveProduct = async (e: React.FormEvent) => {
     e.preventDefault();
+    setProdError(null);
     setSavingProd(true);
     try {
       const payload = {
@@ -118,12 +122,14 @@ export function AdminCatalogSection({
           method: 'POST',
           body: JSON.stringify(payload),
         });
-        onNotify('Product created.', 'success');
+        onNotify('Product created and live on storefront.', 'success');
       }
       setProdModalOpen(false);
       await onRefresh();
     } catch (err: any) {
-      onNotify(err.message || 'Unable to save product.', 'error');
+      const msg = err.message || 'Unable to save product.';
+      setProdError(msg);
+      onNotify(msg, 'error');
     } finally {
       setSavingProd(false);
     }
@@ -424,6 +430,11 @@ export function AdminCatalogSection({
               </button>
             </div>
             <div className="flex-1 overflow-y-auto p-5 space-y-3.5">
+              {prodError && (
+                <div className="rounded-[3px] border border-[#DC2626]/30 bg-[#DC2626]/10 px-3 py-2 text-xs text-[#B91C1C] dark:text-[#FCA5A5]">
+                  {prodError}
+                </div>
+              )}
               <div className="grid grid-cols-1 sm:grid-cols-3 gap-3">
                 <div className="sm:col-span-2">
                   <label className="block text-[11px] text-[#5C5851] dark:text-[#A4A097] mb-1">

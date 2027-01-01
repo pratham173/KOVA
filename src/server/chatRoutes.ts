@@ -72,6 +72,10 @@ let cachedCatalog: {
   products: ChatCatalogProduct[];
 } | null = null;
 
+export function invalidateChatCatalogCache(): void {
+  cachedCatalog = null;
+}
+
 async function loadVisibleCatalog() {
   const now = Date.now();
   if (cachedCatalog && cachedCatalog.expiresAt > now) {

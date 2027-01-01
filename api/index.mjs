@@ -2413,8 +2413,8 @@ async function createCodOrderFromCart(params) {
 
 // src/server/cacheHeaders.ts
 var CACHE_HEADERS = {
-  /** Public catalogue endpoints cached on Vercel Edge CDN with background revalidation */
-  PUBLIC_CATALOG: "public, max-age=30, s-maxage=120, stale-while-revalidate=600",
+  /** Public catalogue endpoints always revalidate so newly added/approved products appear live immediately */
+  PUBLIC_CATALOG: "no-cache, must-revalidate",
   /** Public non-sensitive runtime config (e.g. payment methods & gateway mode) */
   PUBLIC_CONFIG: "public, max-age=60, s-maxage=300, stale-while-revalidate=600",
   /** Private, authenticated, cart, order, admin, and mutating responses */
@@ -2422,7 +2422,7 @@ var CACHE_HEADERS = {
 };
 function applyPublicCatalogCache(res) {
   res.setHeader("Cache-Control", CACHE_HEADERS.PUBLIC_CATALOG);
-  res.setHeader("Vercel-CDN-Cache-Control", "public, s-maxage=120, stale-while-revalidate=600");
+  res.setHeader("Vercel-CDN-Cache-Control", "no-store");
 }
 function applyPublicConfigCache(res) {
   res.setHeader("Cache-Control", CACHE_HEADERS.PUBLIC_CONFIG);
@@ -3130,497 +3130,15 @@ supplierRouter.get("/orders", requireSupplier, async (req, res) => {
 
 // src/server/adminExtendedRoutes.ts
 import crypto7 from "node:crypto";
-import express2 from "express";
-import { count as count2, desc as desc2, eq as eq6, sql as sql3 } from "drizzle-orm";
-import { z as z2 } from "zod";
-var adminExtendedRouter = express2.Router();
-adminExtendedRouter.use(requireAdmin);
-var createSupplierSchema = z2.object({
-  companyName: z2.string().trim().min(2, "Company name is required.").max(140),
-  contactName: z2.string().trim().min(2, "Contact name is required.").max(120),
-  email: z2.string().trim().email("Valid email is required.").max(180),
-  password: z2.string().min(8, "Password must be at least 8 characters.").max(120),
-  phone: z2.string().trim().max(30).default(""),
-  gstNumber: z2.string().trim().max(40).default(""),
-  warehouseCity: z2.string().trim().max(80).default("")
-});
-var updateSupplierSchema = z2.object({
-  status: z2.enum(["active", "pending", "suspended"]).optional(),
-  companyName: z2.string().trim().min(2).max(140).optional(),
-  contactName: z2.string().trim().min(2).max(120).optional(),
-  phone: z2.string().trim().max(30).optional(),
-  gstNumber: z2.string().trim().max(40).optional(),
-  warehouseCity: z2.string().trim().max(80).optional(),
-  payoutNote: z2.string().trim().max(300).optional()
-});
-var reviewSubmissionSchema = z2.object({
-  action: z2.enum(["approve", "request_changes", "reject", "list_to_store"]),
-  approvedPriceMinor: z2.number().int().min(100).optional(),
-  adminNote: z2.string().trim().max(600).default(""),
-  categoryId: z2.number().int().positive().nullable().optional(),
-  isFeatured: z2.boolean().optional()
-});
-var updateUserRoleSchema = z2.object({
-  role: z2.enum(["customer", "supplier", "admin"])
-});
-adminExtendedRouter.get("/dashboard", async (_req, res) => {
-  try {
-    const [
-      revenueAgg,
-      orderAgg,
-      pendingFulfilAgg,
-      prodAgg,
-      visibleProdAgg,
-      lowStockAgg,
-      catAgg,
-      custAgg,
-      subAgg,
-      supAgg,
-      pendingSubAgg,
-      listedSubAgg
-    ] = await Promise.all([
-      db.select({ total: sql3`coalesce(sum(${orders.totalMinor}), 0)::int` }).from(orders).where(eq6(orders.paymentStatus, "paid")),
-      db.select({ value: count2() }).from(orders),
-      db.select({ value: count2() }).from(orders).where(sql3`${orders.fulfilmentStatus} IN ('confirmed', 'processing')`),
-      db.select({ value: count2() }).from(products),
-      db.select({ value: count2() }).from(products).where(eq6(products.isVisible, true)),
-      db.select({ value: count2() }).from(products).where(sql3`${products.stock} <= 5`),
-      db.select({ value: count2() }).from(categories),
-      db.select({ value: count2() }).from(users).where(eq6(users.role, "customer")),
-      db.select({ value: count2() }).from(newsletterSubscribers),
-      db.select({ value: count2() }).from(suppliers),
-      db.select({ value: count2() }).from(supplierProducts).where(eq6(supplierProducts.status, "pending_review")),
-      db.select({ value: count2() }).from(supplierProducts).where(eq6(supplierProducts.status, "listed"))
-    ]);
-    res.json({
-      stats: {
-        confirmedRevenueMinor: Number(revenueAgg[0]?.total || 0),
-        totalOrders: Number(orderAgg[0]?.value || 0),
-        pendingFulfilmentCount: Number(pendingFulfilAgg[0]?.value || 0),
-        totalProducts: Number(prodAgg[0]?.value || 0),
-        visibleProducts: Number(visibleProdAgg[0]?.value || 0),
-        lowStockCount: Number(lowStockAgg[0]?.value || 0),
-        totalCategories: Number(catAgg[0]?.value || 0),
-        totalCustomers: Number(custAgg[0]?.value || 0),
-        totalSubscribers: Number(subAgg[0]?.value || 0),
-        totalSuppliers: Number(supAgg[0]?.value || 0),
-        pendingSubmissions: Number(pendingSubAgg[0]?.value || 0),
-        listedSupplierProducts: Number(listedSubAgg[0]?.value || 0)
-      }
-    });
-  } catch (error) {
-    console.error("GET /api/admin/dashboard failed:", error);
-    res.status(500).json({ error: "Unable to load executive dashboard stats." });
-  }
-});
-adminExtendedRouter.get("/suppliers", async (_req, res) => {
-  try {
-    const supplierRows = await db.select({
-      id: suppliers.id,
-      userId: suppliers.userId,
-      companyName: suppliers.companyName,
-      contactName: suppliers.contactName,
-      email: users.email,
-      phone: suppliers.phone,
-      gstNumber: suppliers.gstNumber,
-      warehouseCity: suppliers.warehouseCity,
-      payoutNote: suppliers.payoutNote,
-      status: suppliers.status,
-      createdAt: suppliers.createdAt,
-      updatedAt: suppliers.updatedAt
-    }).from(suppliers).innerJoin(users, eq6(suppliers.userId, users.id)).orderBy(desc2(suppliers.createdAt));
-    const listingAggs = await db.select({
-      supplierId: supplierProducts.supplierId,
-      totalListings: count2(),
-      pendingListings: sql3`count(*) filter (where ${supplierProducts.status} = 'pending_review')::int`,
-      listedProducts: sql3`count(*) filter (where ${supplierProducts.status} = 'listed')::int`,
-      lowStockListings: sql3`count(*) filter (where ${supplierProducts.stock} <= 10 and ${supplierProducts.status} != 'rejected')::int`
-    }).from(supplierProducts).groupBy(supplierProducts.supplierId);
-    const aggMap = new Map(listingAggs.map((a) => [a.supplierId, a]));
-    res.json({
-      suppliers: supplierRows.map((row) => {
-        const agg = aggMap.get(row.id);
-        return {
-          ...row,
-          totalListings: Number(agg?.totalListings || 0),
-          pendingListings: Number(agg?.pendingListings || 0),
-          listedProducts: Number(agg?.listedProducts || 0),
-          lowStockListings: Number(agg?.lowStockListings || 0)
-        };
-      })
-    });
-  } catch (error) {
-    console.error("GET /api/admin/suppliers failed:", error);
-    res.status(500).json({ error: "Unable to load suppliers." });
-  }
-});
-adminExtendedRouter.post("/suppliers", async (req, res) => {
-  const parsed = createSupplierSchema.safeParse(req.body);
-  if (!parsed.success) {
-    res.status(400).json({ error: parsed.error.issues[0]?.message || "Invalid supplier details." });
-    return;
-  }
-  const normalizedEmail = parsed.data.email.toLowerCase();
-  try {
-    const existing = await getUserByEmail(normalizedEmail);
-    if (existing) {
-      res.status(409).json({ error: "An account with this email already exists." });
-      return;
-    }
-    const { createdUser, createdSupplier } = await db.transaction(async (tx) => {
-      const [userRow] = await tx.insert(users).values({
-        uid: `supplier_${crypto7.randomUUID()}`,
-        email: normalizedEmail,
-        name: parsed.data.contactName,
-        passwordHash: hashPassword(parsed.data.password),
-        role: "supplier",
-        authProvider: "email"
-      }).returning();
-      const [supplierRow] = await tx.insert(suppliers).values({
-        userId: userRow.id,
-        companyName: parsed.data.companyName,
-        contactName: parsed.data.contactName,
-        phone: parsed.data.phone,
-        gstNumber: parsed.data.gstNumber.toUpperCase(),
-        warehouseCity: parsed.data.warehouseCity,
-        status: "active"
-      }).returning();
-      return { createdUser: userRow, createdSupplier: supplierRow };
-    });
-    res.status(201).json({
-      supplier: {
-        ...createdSupplier,
-        email: createdUser.email,
-        totalListings: 0,
-        pendingListings: 0,
-        listedProducts: 0,
-        lowStockListings: 0
-      }
-    });
-  } catch (error) {
-    const pgCode = error?.code || error?.cause?.code;
-    if (pgCode === "23505") {
-      res.status(409).json({ error: "An account with this email already exists." });
-      return;
-    }
-    console.error("POST /api/admin/suppliers failed:", error);
-    res.status(500).json({ error: "Unable to create supplier account." });
-  }
-});
-adminExtendedRouter.patch("/suppliers/:id", async (req, res) => {
-  const id = Number(req.params.id);
-  if (!Number.isInteger(id) || id <= 0) {
-    res.status(400).json({ error: "Invalid supplier ID." });
-    return;
-  }
-  const parsed = updateSupplierSchema.safeParse(req.body);
-  if (!parsed.success) {
-    res.status(400).json({ error: parsed.error.issues[0]?.message || "Invalid supplier update." });
-    return;
-  }
-  try {
-    const [existing] = await db.select().from(suppliers).where(eq6(suppliers.id, id)).limit(1);
-    if (!existing) {
-      res.status(404).json({ error: "Supplier not found." });
-      return;
-    }
-    const [updated] = await db.update(suppliers).set({
-      status: parsed.data.status ?? existing.status,
-      companyName: parsed.data.companyName ?? existing.companyName,
-      contactName: parsed.data.contactName ?? existing.contactName,
-      phone: parsed.data.phone ?? existing.phone,
-      gstNumber: parsed.data.gstNumber ? parsed.data.gstNumber.toUpperCase() : existing.gstNumber,
-      warehouseCity: parsed.data.warehouseCity ?? existing.warehouseCity,
-      payoutNote: parsed.data.payoutNote ?? existing.payoutNote,
-      updatedAt: /* @__PURE__ */ new Date()
-    }).where(eq6(suppliers.id, id)).returning();
-    res.json({ supplier: updated });
-  } catch (error) {
-    console.error("PATCH /api/admin/suppliers/:id failed:", error);
-    res.status(500).json({ error: "Unable to update supplier." });
-  }
-});
-adminExtendedRouter.delete("/suppliers/:id", async (req, res) => {
-  const id = Number(req.params.id);
-  if (!Number.isInteger(id) || id <= 0) {
-    res.status(400).json({ error: "Invalid supplier ID." });
-    return;
-  }
-  try {
-    const [existing] = await db.select().from(suppliers).where(eq6(suppliers.id, id)).limit(1);
-    if (!existing) {
-      res.status(404).json({ error: "Supplier not found." });
-      return;
-    }
-    await db.transaction(async (tx) => {
-      await tx.update(products).set({ supplierId: null }).where(eq6(products.supplierId, id));
-      await tx.delete(suppliers).where(eq6(suppliers.id, id));
-      const userOrders = await tx.select({ value: count2() }).from(orders).where(eq6(orders.userId, existing.userId));
-      if (Number(userOrders[0]?.value || 0) === 0) {
-        await tx.delete(users).where(sql3`${users.id} = ${existing.userId} AND ${users.role} = 'supplier'`);
-      } else {
-        await tx.update(users).set({ role: "customer", updatedAt: /* @__PURE__ */ new Date() }).where(sql3`${users.id} = ${existing.userId} AND ${users.role} = 'supplier'`);
-      }
-    });
-    res.json({ deletedId: id });
-  } catch (error) {
-    console.error("DELETE /api/admin/suppliers/:id failed:", error);
-    res.status(500).json({ error: "Unable to remove supplier account." });
-  }
-});
-adminExtendedRouter.get("/supplier-products", async (_req, res) => {
-  try {
-    const rows = await db.select({
-      id: supplierProducts.id,
-      supplierId: supplierProducts.supplierId,
-      supplierCompany: suppliers.companyName,
-      supplierEmail: users.email,
-      linkedProductId: supplierProducts.linkedProductId,
-      linkedProductSlug: products.slug,
-      categoryId: supplierProducts.categoryId,
-      categoryName: categories.name,
-      name: supplierProducts.name,
-      sku: supplierProducts.sku,
-      summary: supplierProducts.summary,
-      description: supplierProducts.description,
-      costMinor: supplierProducts.costMinor,
-      proposedPriceMinor: supplierProducts.proposedPriceMinor,
-      approvedPriceMinor: supplierProducts.approvedPriceMinor,
-      stock: supplierProducts.stock,
-      moq: supplierProducts.moq,
-      leadTimeDays: supplierProducts.leadTimeDays,
-      materials: supplierProducts.materials,
-      dimensions: supplierProducts.dimensions,
-      images: supplierProducts.images,
-      status: supplierProducts.status,
-      adminNote: supplierProducts.adminNote,
-      submittedAt: supplierProducts.submittedAt,
-      reviewedAt: supplierProducts.reviewedAt,
-      createdAt: supplierProducts.createdAt,
-      updatedAt: supplierProducts.updatedAt
-    }).from(supplierProducts).innerJoin(suppliers, eq6(supplierProducts.supplierId, suppliers.id)).innerJoin(users, eq6(suppliers.userId, users.id)).leftJoin(categories, eq6(supplierProducts.categoryId, categories.id)).leftJoin(products, eq6(supplierProducts.linkedProductId, products.id)).orderBy(desc2(supplierProducts.updatedAt));
-    res.json({ submissions: rows });
-  } catch (error) {
-    console.error("GET /api/admin/supplier-products failed:", error);
-    res.status(500).json({ error: "Unable to load supplier product submissions." });
-  }
-});
-adminExtendedRouter.patch("/supplier-products/:id/review", async (req, res) => {
-  const id = Number(req.params.id);
-  if (!Number.isInteger(id) || id <= 0) {
-    res.status(400).json({ error: "Invalid submission ID." });
-    return;
-  }
-  const parsed = reviewSubmissionSchema.safeParse(req.body);
-  if (!parsed.success) {
-    res.status(400).json({ error: parsed.error.issues[0]?.message || "Invalid review decision." });
-    return;
-  }
-  try {
-    const [existing] = await db.select().from(supplierProducts).where(eq6(supplierProducts.id, id)).limit(1);
-    if (!existing) {
-      res.status(404).json({ error: "Supplier listing not found." });
-      return;
-    }
-    const { nextStatus, shouldPublishToStore } = resolveAdminReviewAction(parsed.data.action);
-    const finalPriceMinor = parsed.data.approvedPriceMinor ?? existing.approvedPriceMinor ?? existing.proposedPriceMinor;
-    const finalCategoryId = parsed.data.categoryId !== void 0 ? parsed.data.categoryId : existing.categoryId;
-    const { updated, linkedProductId } = await db.transaction(async (tx) => {
-      let currentLinkedProductId = existing.linkedProductId;
-      if (shouldPublishToStore) {
-        const safeImages = Array.isArray(existing.images) && existing.images.length > 0 ? existing.images : ["/src/assets/images/hero_kova_collection_1795282144091.jpg"];
-        if (currentLinkedProductId) {
-          await tx.update(products).set({
-            categoryId: finalCategoryId,
-            supplierId: existing.supplierId,
-            name: existing.name,
-            summary: existing.summary || existing.name,
-            description: existing.description || existing.summary || existing.name,
-            priceMinor: finalPriceMinor,
-            stock: existing.stock,
-            images: safeImages,
-            materials: existing.materials,
-            dimensions: existing.dimensions,
-            isVisible: true,
-            ...parsed.data.isFeatured !== void 0 ? { isFeatured: parsed.data.isFeatured } : {},
-            updatedAt: /* @__PURE__ */ new Date()
-          }).where(eq6(products.id, currentLinkedProductId));
-        } else {
-          const baseSlug = slugify(existing.name) || `item-${existing.id}`;
-          const uniqueSlug = `${baseSlug}-${existing.id}`;
-          const candidateSku = existing.sku.toUpperCase();
-          const existingSkuRows = await tx.select({ id: products.id }).from(products).where(eq6(products.sku, candidateSku)).limit(1);
-          const finalSku = existingSkuRows.length > 0 ? `${candidateSku}-S${existing.id}` : candidateSku;
-          const [createdProduct] = await tx.insert(products).values({
-            categoryId: finalCategoryId,
-            supplierId: existing.supplierId,
-            name: existing.name,
-            slug: uniqueSlug,
-            sku: finalSku,
-            summary: existing.summary || existing.name,
-            description: existing.description || existing.summary || existing.name,
-            priceMinor: finalPriceMinor,
-            currency: "INR",
-            stock: existing.stock,
-            images: safeImages,
-            materials: existing.materials,
-            dimensions: existing.dimensions,
-            isVisible: true,
-            isFeatured: Boolean(parsed.data.isFeatured)
-          }).returning();
-          currentLinkedProductId = createdProduct.id;
-        }
-      }
-      const [updatedRow] = await tx.update(supplierProducts).set({
-        status: nextStatus,
-        linkedProductId: currentLinkedProductId,
-        categoryId: finalCategoryId,
-        approvedPriceMinor: nextStatus === "approved" || nextStatus === "listed" ? finalPriceMinor : existing.approvedPriceMinor,
-        adminNote: parsed.data.adminNote,
-        reviewedAt: /* @__PURE__ */ new Date(),
-        updatedAt: /* @__PURE__ */ new Date()
-      }).where(eq6(supplierProducts.id, id)).returning();
-      return { updated: updatedRow, linkedProductId: currentLinkedProductId };
-    });
-    res.json({ submission: updated, publishedProductId: shouldPublishToStore ? linkedProductId : null });
-  } catch (error) {
-    console.error("PATCH /api/admin/supplier-products/:id/review failed:", error);
-    res.status(500).json({ error: "Unable to process listing review." });
-  }
-});
-adminExtendedRouter.delete("/supplier-products/:id", async (req, res) => {
-  const id = Number(req.params.id);
-  if (!Number.isInteger(id) || id <= 0) {
-    res.status(400).json({ error: "Invalid submission ID." });
-    return;
-  }
-  try {
-    const [deleted] = await db.delete(supplierProducts).where(eq6(supplierProducts.id, id)).returning({ id: supplierProducts.id });
-    if (!deleted) {
-      res.status(404).json({ error: "Supplier listing not found." });
-      return;
-    }
-    res.json({ deletedId: deleted.id });
-  } catch (error) {
-    console.error("DELETE /api/admin/supplier-products/:id failed:", error);
-    res.status(500).json({ error: "Unable to delete supplier submission." });
-  }
-});
-adminExtendedRouter.get("/users", async (_req, res) => {
-  try {
-    const userRows = await db.select({
-      id: users.id,
-      uid: users.uid,
-      name: users.name,
-      email: users.email,
-      role: users.role,
-      authProvider: users.authProvider,
-      createdAt: users.createdAt,
-      supplierCompany: suppliers.companyName
-    }).from(users).leftJoin(suppliers, eq6(users.id, suppliers.userId)).orderBy(desc2(users.createdAt));
-    const orderAggs = await db.select({
-      userId: orders.userId,
-      orderCount: count2(),
-      totalSpentMinor: sql3`coalesce(sum(${orders.totalMinor}), 0)::int`
-    }).from(orders).groupBy(orders.userId);
-    const aggMap = new Map(orderAggs.map((o) => [o.userId, o]));
-    res.json({
-      users: userRows.map((u) => ({
-        ...u,
-        supplierCompany: u.supplierCompany ?? null,
-        orderCount: Number(aggMap.get(u.id)?.orderCount || 0),
-        totalSpentMinor: Number(aggMap.get(u.id)?.totalSpentMinor || 0)
-      }))
-    });
-  } catch (error) {
-    console.error("GET /api/admin/users failed:", error);
-    res.status(500).json({ error: "Unable to load users directory." });
-  }
-});
-adminExtendedRouter.patch("/users/:id/role", async (req, res) => {
-  const id = Number(req.params.id);
-  if (!Number.isInteger(id) || id <= 0) {
-    res.status(400).json({ error: "Invalid user ID." });
-    return;
-  }
-  const parsed = updateUserRoleSchema.safeParse(req.body);
-  if (!parsed.success) {
-    res.status(400).json({ error: "Invalid role selection." });
-    return;
-  }
-  if (req.dbUser?.id === id && parsed.data.role !== "admin") {
-    res.status(400).json({ error: "You cannot remove your own administrator role." });
-    return;
-  }
-  try {
-    const [updated] = await db.update(users).set({ role: parsed.data.role, updatedAt: /* @__PURE__ */ new Date() }).where(eq6(users.id, id)).returning({
-      id: users.id,
-      name: users.name,
-      email: users.email,
-      role: users.role
-    });
-    if (!updated) {
-      res.status(404).json({ error: "User not found." });
-      return;
-    }
-    res.json({ user: updated });
-  } catch (error) {
-    console.error("PATCH /api/admin/users/:id/role failed:", error);
-    res.status(500).json({ error: "Unable to update user role." });
-  }
-});
-adminExtendedRouter.patch("/users/:id/password", async (req, res) => {
-  const id = Number(req.params.id);
-  if (!Number.isInteger(id) || id <= 0) {
-    res.status(400).json({ error: "Invalid user ID." });
-    return;
-  }
-  const parsed = z2.object({ password: z2.string().min(8, "Password must be at least 8 characters.").max(120) }).safeParse(req.body);
-  if (!parsed.success) {
-    res.status(400).json({ error: parsed.error.issues[0]?.message || "Invalid password." });
-    return;
-  }
-  try {
-    const [updated] = await db.update(users).set({ passwordHash: hashPassword(parsed.data.password), updatedAt: /* @__PURE__ */ new Date() }).where(eq6(users.id, id)).returning({ id: users.id, email: users.email });
-    if (!updated) {
-      res.status(404).json({ error: "User not found." });
-      return;
-    }
-    res.json({ updated: true, email: updated.email });
-  } catch (error) {
-    console.error("PATCH /api/admin/users/:id/password failed:", error);
-    res.status(500).json({ error: "Unable to update user password." });
-  }
-});
-adminExtendedRouter.get("/payments", async (_req, res) => {
-  try {
-    const rows = await db.select({
-      id: paymentAttempts.id,
-      provider: paymentAttempts.provider,
-      providerOrderId: paymentAttempts.providerOrderId,
-      providerPaymentId: paymentAttempts.providerPaymentId,
-      status: paymentAttempts.status,
-      amountMinor: paymentAttempts.amountMinor,
-      currency: paymentAttempts.currency,
-      customerName: users.name,
-      customerEmail: users.email,
-      orderNumber: orders.orderNumber,
-      failureReason: paymentAttempts.failureReason,
-      verifiedAt: paymentAttempts.verifiedAt,
-      createdAt: paymentAttempts.createdAt
-    }).from(paymentAttempts).innerJoin(users, eq6(paymentAttempts.userId, users.id)).leftJoin(orders, eq6(paymentAttempts.orderId, orders.id)).orderBy(desc2(paymentAttempts.createdAt)).limit(150);
-    res.json({ payments: rows });
-  } catch (error) {
-    console.error("GET /api/admin/payments failed:", error);
-    res.status(500).json({ error: "Unable to load payment attempts." });
-  }
-});
+import express3 from "express";
+import { count as count2, desc as desc2, eq as eq7, sql as sql3 } from "drizzle-orm";
+import { z as z3 } from "zod";
 
 // src/server/chatRoutes.ts
-import express3 from "express";
+import express2 from "express";
 import { GoogleGenAI } from "@google/genai";
-import { asc as asc2, eq as eq7 } from "drizzle-orm";
-import { z as z3 } from "zod";
+import { asc as asc2, eq as eq6 } from "drizzle-orm";
+import { z as z2 } from "zod";
 
 // src/server/chatHelper.ts
 var MAX_HISTORY_TURNS = 12;
@@ -3742,13 +3260,13 @@ function sanitizeChatError(error) {
 }
 
 // src/server/chatRoutes.ts
-var chatRouter = express3.Router();
-var chatBodySchema = z3.object({
-  message: z3.string().trim().min(1, "Please enter a message.").max(1200, "Message is too long."),
-  history: z3.array(
-    z3.object({
-      role: z3.enum(["user", "assistant"]),
-      content: z3.string().max(4e3)
+var chatRouter = express2.Router();
+var chatBodySchema = z2.object({
+  message: z2.string().trim().min(1, "Please enter a message.").max(1200, "Message is too long."),
+  history: z2.array(
+    z2.object({
+      role: z2.enum(["user", "assistant"]),
+      content: z2.string().max(4e3)
     })
   ).max(16).optional().default([])
 });
@@ -3783,6 +3301,53 @@ function getGeminiClient() {
   }
   return cachedClient;
 }
+var CATALOG_CACHE_TTL_MS = 30 * 1e3;
+var cachedCatalog = null;
+function invalidateChatCatalogCache() {
+  cachedCatalog = null;
+}
+async function loadVisibleCatalog() {
+  const now = Date.now();
+  if (cachedCatalog && cachedCatalog.expiresAt > now) {
+    return cachedCatalog;
+  }
+  const [catRows, prodRows] = await Promise.all([
+    db.select({
+      id: categories.id,
+      name: categories.name,
+      slug: categories.slug,
+      description: categories.description
+    }).from(categories).orderBy(asc2(categories.sortOrder), asc2(categories.name)),
+    db.select({
+      id: products.id,
+      categoryId: products.categoryId,
+      categoryName: categories.name,
+      categorySlug: categories.slug,
+      name: products.name,
+      slug: products.slug,
+      sku: products.sku,
+      summary: products.summary,
+      description: products.description,
+      priceMinor: products.priceMinor,
+      currency: products.currency,
+      stock: products.stock,
+      images: products.images,
+      materials: products.materials,
+      dimensions: products.dimensions,
+      isFeatured: products.isFeatured
+    }).from(products).leftJoin(categories, eq6(products.categoryId, categories.id)).where(eq6(products.isVisible, true)).orderBy(asc2(products.id))
+  ]);
+  const entry = {
+    expiresAt: now + CATALOG_CACHE_TTL_MS,
+    categories: catRows,
+    products: prodRows.map((p) => ({
+      ...p,
+      images: Array.isArray(p.images) ? p.images : []
+    }))
+  };
+  cachedCatalog = entry;
+  return entry;
+}
 chatRouter.post("/", async (req, res) => {
   const clientIp = String(req.ip || req.headers["x-forwarded-for"] || "anonymous").split(",")[0].trim();
   if (isRateLimited(clientIp)) {
@@ -3802,37 +3367,7 @@ chatRouter.post("/", async (req, res) => {
     return;
   }
   try {
-    const [catRows, prodRows] = await Promise.all([
-      db.select({
-        id: categories.id,
-        name: categories.name,
-        slug: categories.slug,
-        description: categories.description
-      }).from(categories).orderBy(asc2(categories.sortOrder), asc2(categories.name)),
-      db.select({
-        id: products.id,
-        categoryId: products.categoryId,
-        categoryName: categories.name,
-        categorySlug: categories.slug,
-        name: products.name,
-        slug: products.slug,
-        sku: products.sku,
-        summary: products.summary,
-        description: products.description,
-        priceMinor: products.priceMinor,
-        currency: products.currency,
-        stock: products.stock,
-        images: products.images,
-        materials: products.materials,
-        dimensions: products.dimensions,
-        isFeatured: products.isFeatured
-      }).from(products).leftJoin(categories, eq7(products.categoryId, categories.id)).where(eq7(products.isVisible, true)).orderBy(asc2(products.id))
-    ]);
-    const catalogCategories = catRows;
-    const catalogProducts = prodRows.map((p) => ({
-      ...p,
-      images: Array.isArray(p.images) ? p.images : []
-    }));
+    const { categories: catalogCategories, products: catalogProducts } = await loadVisibleCatalog();
     const catalogContext = buildCatalogContext(catalogProducts, catalogCategories);
     const systemInstruction = buildStudioSystemInstruction(catalogContext);
     const input = buildInteractionInput(parsed.data.history, parsed.data.message);
@@ -3840,7 +3375,7 @@ chatRouter.post("/", async (req, res) => {
       model: "gemini-helium",
       input,
       system_instruction: systemInstruction,
-      generation_config: { thinking_level: "low" },
+      generation_config: { thinking_level: "minimal" },
       store: false
     });
     const reply = (interaction.output_text || "").trim();
@@ -3856,6 +3391,493 @@ chatRouter.post("/", async (req, res) => {
     console.error("POST /api/chat failed:", error);
     const mapped = sanitizeChatError(error);
     res.status(mapped.status).json({ error: mapped.message });
+  }
+});
+
+// src/server/adminExtendedRoutes.ts
+var adminExtendedRouter = express3.Router();
+adminExtendedRouter.use(requireAdmin);
+var createSupplierSchema = z3.object({
+  companyName: z3.string().trim().min(2, "Company name is required.").max(140),
+  contactName: z3.string().trim().min(2, "Contact name is required.").max(120),
+  email: z3.string().trim().email("Valid email is required.").max(180),
+  password: z3.string().min(8, "Password must be at least 8 characters.").max(120),
+  phone: z3.string().trim().max(30).default(""),
+  gstNumber: z3.string().trim().max(40).default(""),
+  warehouseCity: z3.string().trim().max(80).default("")
+});
+var updateSupplierSchema = z3.object({
+  status: z3.enum(["active", "pending", "suspended"]).optional(),
+  companyName: z3.string().trim().min(2).max(140).optional(),
+  contactName: z3.string().trim().min(2).max(120).optional(),
+  phone: z3.string().trim().max(30).optional(),
+  gstNumber: z3.string().trim().max(40).optional(),
+  warehouseCity: z3.string().trim().max(80).optional(),
+  payoutNote: z3.string().trim().max(300).optional()
+});
+var reviewSubmissionSchema = z3.object({
+  action: z3.enum(["approve", "request_changes", "reject", "list_to_store"]),
+  approvedPriceMinor: z3.number().int().min(100).optional(),
+  adminNote: z3.string().trim().max(600).default(""),
+  categoryId: z3.number().int().positive().nullable().optional(),
+  isFeatured: z3.boolean().optional()
+});
+var updateUserRoleSchema = z3.object({
+  role: z3.enum(["customer", "supplier", "admin"])
+});
+adminExtendedRouter.get("/dashboard", async (_req, res) => {
+  try {
+    const [
+      revenueAgg,
+      orderAgg,
+      pendingFulfilAgg,
+      prodAgg,
+      visibleProdAgg,
+      lowStockAgg,
+      catAgg,
+      custAgg,
+      subAgg,
+      supAgg,
+      pendingSubAgg,
+      listedSubAgg
+    ] = await Promise.all([
+      db.select({ total: sql3`coalesce(sum(${orders.totalMinor}), 0)::int` }).from(orders).where(eq7(orders.paymentStatus, "paid")),
+      db.select({ value: count2() }).from(orders),
+      db.select({ value: count2() }).from(orders).where(sql3`${orders.fulfilmentStatus} IN ('confirmed', 'processing')`),
+      db.select({ value: count2() }).from(products),
+      db.select({ value: count2() }).from(products).where(eq7(products.isVisible, true)),
+      db.select({ value: count2() }).from(products).where(sql3`${products.stock} <= 5`),
+      db.select({ value: count2() }).from(categories),
+      db.select({ value: count2() }).from(users).where(eq7(users.role, "customer")),
+      db.select({ value: count2() }).from(newsletterSubscribers),
+      db.select({ value: count2() }).from(suppliers),
+      db.select({ value: count2() }).from(supplierProducts).where(eq7(supplierProducts.status, "pending_review")),
+      db.select({ value: count2() }).from(supplierProducts).where(eq7(supplierProducts.status, "listed"))
+    ]);
+    res.json({
+      stats: {
+        confirmedRevenueMinor: Number(revenueAgg[0]?.total || 0),
+        totalOrders: Number(orderAgg[0]?.value || 0),
+        pendingFulfilmentCount: Number(pendingFulfilAgg[0]?.value || 0),
+        totalProducts: Number(prodAgg[0]?.value || 0),
+        visibleProducts: Number(visibleProdAgg[0]?.value || 0),
+        lowStockCount: Number(lowStockAgg[0]?.value || 0),
+        totalCategories: Number(catAgg[0]?.value || 0),
+        totalCustomers: Number(custAgg[0]?.value || 0),
+        totalSubscribers: Number(subAgg[0]?.value || 0),
+        totalSuppliers: Number(supAgg[0]?.value || 0),
+        pendingSubmissions: Number(pendingSubAgg[0]?.value || 0),
+        listedSupplierProducts: Number(listedSubAgg[0]?.value || 0)
+      }
+    });
+  } catch (error) {
+    console.error("GET /api/admin/dashboard failed:", error);
+    res.status(500).json({ error: "Unable to load executive dashboard stats." });
+  }
+});
+adminExtendedRouter.get("/suppliers", async (_req, res) => {
+  try {
+    const supplierRows = await db.select({
+      id: suppliers.id,
+      userId: suppliers.userId,
+      companyName: suppliers.companyName,
+      contactName: suppliers.contactName,
+      email: users.email,
+      phone: suppliers.phone,
+      gstNumber: suppliers.gstNumber,
+      warehouseCity: suppliers.warehouseCity,
+      payoutNote: suppliers.payoutNote,
+      status: suppliers.status,
+      createdAt: suppliers.createdAt,
+      updatedAt: suppliers.updatedAt
+    }).from(suppliers).innerJoin(users, eq7(suppliers.userId, users.id)).orderBy(desc2(suppliers.createdAt));
+    const listingAggs = await db.select({
+      supplierId: supplierProducts.supplierId,
+      totalListings: count2(),
+      pendingListings: sql3`count(*) filter (where ${supplierProducts.status} = 'pending_review')::int`,
+      listedProducts: sql3`count(*) filter (where ${supplierProducts.status} = 'listed')::int`,
+      lowStockListings: sql3`count(*) filter (where ${supplierProducts.stock} <= 10 and ${supplierProducts.status} != 'rejected')::int`
+    }).from(supplierProducts).groupBy(supplierProducts.supplierId);
+    const aggMap = new Map(listingAggs.map((a) => [a.supplierId, a]));
+    res.json({
+      suppliers: supplierRows.map((row) => {
+        const agg = aggMap.get(row.id);
+        return {
+          ...row,
+          totalListings: Number(agg?.totalListings || 0),
+          pendingListings: Number(agg?.pendingListings || 0),
+          listedProducts: Number(agg?.listedProducts || 0),
+          lowStockListings: Number(agg?.lowStockListings || 0)
+        };
+      })
+    });
+  } catch (error) {
+    console.error("GET /api/admin/suppliers failed:", error);
+    res.status(500).json({ error: "Unable to load suppliers." });
+  }
+});
+adminExtendedRouter.post("/suppliers", async (req, res) => {
+  const parsed = createSupplierSchema.safeParse(req.body);
+  if (!parsed.success) {
+    res.status(400).json({ error: parsed.error.issues[0]?.message || "Invalid supplier details." });
+    return;
+  }
+  const normalizedEmail = parsed.data.email.toLowerCase();
+  try {
+    const existing = await getUserByEmail(normalizedEmail);
+    if (existing) {
+      res.status(409).json({ error: "An account with this email already exists." });
+      return;
+    }
+    const { createdUser, createdSupplier } = await db.transaction(async (tx) => {
+      const [userRow] = await tx.insert(users).values({
+        uid: `supplier_${crypto7.randomUUID()}`,
+        email: normalizedEmail,
+        name: parsed.data.contactName,
+        passwordHash: hashPassword(parsed.data.password),
+        role: "supplier",
+        authProvider: "email"
+      }).returning();
+      const [supplierRow] = await tx.insert(suppliers).values({
+        userId: userRow.id,
+        companyName: parsed.data.companyName,
+        contactName: parsed.data.contactName,
+        phone: parsed.data.phone,
+        gstNumber: parsed.data.gstNumber.toUpperCase(),
+        warehouseCity: parsed.data.warehouseCity,
+        status: "active"
+      }).returning();
+      return { createdUser: userRow, createdSupplier: supplierRow };
+    });
+    res.status(201).json({
+      supplier: {
+        ...createdSupplier,
+        email: createdUser.email,
+        totalListings: 0,
+        pendingListings: 0,
+        listedProducts: 0,
+        lowStockListings: 0
+      }
+    });
+  } catch (error) {
+    const pgCode = error?.code || error?.cause?.code;
+    if (pgCode === "23505") {
+      res.status(409).json({ error: "An account with this email already exists." });
+      return;
+    }
+    console.error("POST /api/admin/suppliers failed:", error);
+    res.status(500).json({ error: "Unable to create supplier account." });
+  }
+});
+adminExtendedRouter.patch("/suppliers/:id", async (req, res) => {
+  const id = Number(req.params.id);
+  if (!Number.isInteger(id) || id <= 0) {
+    res.status(400).json({ error: "Invalid supplier ID." });
+    return;
+  }
+  const parsed = updateSupplierSchema.safeParse(req.body);
+  if (!parsed.success) {
+    res.status(400).json({ error: parsed.error.issues[0]?.message || "Invalid supplier update." });
+    return;
+  }
+  try {
+    const [existing] = await db.select().from(suppliers).where(eq7(suppliers.id, id)).limit(1);
+    if (!existing) {
+      res.status(404).json({ error: "Supplier not found." });
+      return;
+    }
+    const [updated] = await db.update(suppliers).set({
+      status: parsed.data.status ?? existing.status,
+      companyName: parsed.data.companyName ?? existing.companyName,
+      contactName: parsed.data.contactName ?? existing.contactName,
+      phone: parsed.data.phone ?? existing.phone,
+      gstNumber: parsed.data.gstNumber ? parsed.data.gstNumber.toUpperCase() : existing.gstNumber,
+      warehouseCity: parsed.data.warehouseCity ?? existing.warehouseCity,
+      payoutNote: parsed.data.payoutNote ?? existing.payoutNote,
+      updatedAt: /* @__PURE__ */ new Date()
+    }).where(eq7(suppliers.id, id)).returning();
+    res.json({ supplier: updated });
+  } catch (error) {
+    console.error("PATCH /api/admin/suppliers/:id failed:", error);
+    res.status(500).json({ error: "Unable to update supplier." });
+  }
+});
+adminExtendedRouter.delete("/suppliers/:id", async (req, res) => {
+  const id = Number(req.params.id);
+  if (!Number.isInteger(id) || id <= 0) {
+    res.status(400).json({ error: "Invalid supplier ID." });
+    return;
+  }
+  try {
+    const [existing] = await db.select().from(suppliers).where(eq7(suppliers.id, id)).limit(1);
+    if (!existing) {
+      res.status(404).json({ error: "Supplier not found." });
+      return;
+    }
+    await db.transaction(async (tx) => {
+      await tx.update(products).set({ supplierId: null }).where(eq7(products.supplierId, id));
+      await tx.delete(suppliers).where(eq7(suppliers.id, id));
+      const userOrders = await tx.select({ value: count2() }).from(orders).where(eq7(orders.userId, existing.userId));
+      if (Number(userOrders[0]?.value || 0) === 0) {
+        await tx.delete(users).where(sql3`${users.id} = ${existing.userId} AND ${users.role} = 'supplier'`);
+      } else {
+        await tx.update(users).set({ role: "customer", updatedAt: /* @__PURE__ */ new Date() }).where(sql3`${users.id} = ${existing.userId} AND ${users.role} = 'supplier'`);
+      }
+    });
+    res.json({ deletedId: id });
+  } catch (error) {
+    console.error("DELETE /api/admin/suppliers/:id failed:", error);
+    res.status(500).json({ error: "Unable to remove supplier account." });
+  }
+});
+adminExtendedRouter.get("/supplier-products", async (_req, res) => {
+  try {
+    const rows = await db.select({
+      id: supplierProducts.id,
+      supplierId: supplierProducts.supplierId,
+      supplierCompany: suppliers.companyName,
+      supplierEmail: users.email,
+      linkedProductId: supplierProducts.linkedProductId,
+      linkedProductSlug: products.slug,
+      categoryId: supplierProducts.categoryId,
+      categoryName: categories.name,
+      name: supplierProducts.name,
+      sku: supplierProducts.sku,
+      summary: supplierProducts.summary,
+      description: supplierProducts.description,
+      costMinor: supplierProducts.costMinor,
+      proposedPriceMinor: supplierProducts.proposedPriceMinor,
+      approvedPriceMinor: supplierProducts.approvedPriceMinor,
+      stock: supplierProducts.stock,
+      moq: supplierProducts.moq,
+      leadTimeDays: supplierProducts.leadTimeDays,
+      materials: supplierProducts.materials,
+      dimensions: supplierProducts.dimensions,
+      images: supplierProducts.images,
+      status: supplierProducts.status,
+      adminNote: supplierProducts.adminNote,
+      submittedAt: supplierProducts.submittedAt,
+      reviewedAt: supplierProducts.reviewedAt,
+      createdAt: supplierProducts.createdAt,
+      updatedAt: supplierProducts.updatedAt
+    }).from(supplierProducts).innerJoin(suppliers, eq7(supplierProducts.supplierId, suppliers.id)).innerJoin(users, eq7(suppliers.userId, users.id)).leftJoin(categories, eq7(supplierProducts.categoryId, categories.id)).leftJoin(products, eq7(supplierProducts.linkedProductId, products.id)).orderBy(desc2(supplierProducts.updatedAt));
+    res.json({ submissions: rows });
+  } catch (error) {
+    console.error("GET /api/admin/supplier-products failed:", error);
+    res.status(500).json({ error: "Unable to load supplier product submissions." });
+  }
+});
+adminExtendedRouter.patch("/supplier-products/:id/review", async (req, res) => {
+  const id = Number(req.params.id);
+  if (!Number.isInteger(id) || id <= 0) {
+    res.status(400).json({ error: "Invalid submission ID." });
+    return;
+  }
+  const parsed = reviewSubmissionSchema.safeParse(req.body);
+  if (!parsed.success) {
+    res.status(400).json({ error: parsed.error.issues[0]?.message || "Invalid review decision." });
+    return;
+  }
+  try {
+    const [existing] = await db.select().from(supplierProducts).where(eq7(supplierProducts.id, id)).limit(1);
+    if (!existing) {
+      res.status(404).json({ error: "Supplier listing not found." });
+      return;
+    }
+    const { nextStatus, shouldPublishToStore } = resolveAdminReviewAction(parsed.data.action);
+    const finalPriceMinor = parsed.data.approvedPriceMinor ?? existing.approvedPriceMinor ?? existing.proposedPriceMinor;
+    const finalCategoryId = parsed.data.categoryId !== void 0 ? parsed.data.categoryId : existing.categoryId;
+    const { updated, linkedProductId } = await db.transaction(async (tx) => {
+      let currentLinkedProductId = existing.linkedProductId;
+      if (shouldPublishToStore) {
+        const safeImages = Array.isArray(existing.images) && existing.images.length > 0 ? existing.images : ["/src/assets/images/hero_kova_collection_1795282144091.jpg"];
+        if (currentLinkedProductId) {
+          await tx.update(products).set({
+            categoryId: finalCategoryId,
+            supplierId: existing.supplierId,
+            name: existing.name,
+            summary: existing.summary || existing.name,
+            description: existing.description || existing.summary || existing.name,
+            priceMinor: finalPriceMinor,
+            stock: existing.stock,
+            images: safeImages,
+            materials: existing.materials,
+            dimensions: existing.dimensions,
+            isVisible: true,
+            ...parsed.data.isFeatured !== void 0 ? { isFeatured: parsed.data.isFeatured } : {},
+            updatedAt: /* @__PURE__ */ new Date()
+          }).where(eq7(products.id, currentLinkedProductId));
+        } else {
+          const baseSlug = slugify(existing.name) || `item-${existing.id}`;
+          const uniqueSlug = `${baseSlug}-${existing.id}`;
+          const candidateSku = existing.sku.toUpperCase();
+          const existingSkuRows = await tx.select({ id: products.id }).from(products).where(eq7(products.sku, candidateSku)).limit(1);
+          const finalSku = existingSkuRows.length > 0 ? `${candidateSku}-S${existing.id}` : candidateSku;
+          const [createdProduct] = await tx.insert(products).values({
+            categoryId: finalCategoryId,
+            supplierId: existing.supplierId,
+            name: existing.name,
+            slug: uniqueSlug,
+            sku: finalSku,
+            summary: existing.summary || existing.name,
+            description: existing.description || existing.summary || existing.name,
+            priceMinor: finalPriceMinor,
+            currency: "INR",
+            stock: existing.stock,
+            images: safeImages,
+            materials: existing.materials,
+            dimensions: existing.dimensions,
+            isVisible: true,
+            isFeatured: Boolean(parsed.data.isFeatured)
+          }).returning();
+          currentLinkedProductId = createdProduct.id;
+        }
+      }
+      const [updatedRow] = await tx.update(supplierProducts).set({
+        status: nextStatus,
+        linkedProductId: currentLinkedProductId,
+        categoryId: finalCategoryId,
+        approvedPriceMinor: nextStatus === "approved" || nextStatus === "listed" ? finalPriceMinor : existing.approvedPriceMinor,
+        adminNote: parsed.data.adminNote,
+        reviewedAt: /* @__PURE__ */ new Date(),
+        updatedAt: /* @__PURE__ */ new Date()
+      }).where(eq7(supplierProducts.id, id)).returning();
+      return { updated: updatedRow, linkedProductId: currentLinkedProductId };
+    });
+    if (shouldPublishToStore) {
+      invalidateChatCatalogCache();
+    }
+    res.json({ submission: updated, publishedProductId: shouldPublishToStore ? linkedProductId : null });
+  } catch (error) {
+    console.error("PATCH /api/admin/supplier-products/:id/review failed:", error);
+    res.status(500).json({ error: "Unable to process listing review." });
+  }
+});
+adminExtendedRouter.delete("/supplier-products/:id", async (req, res) => {
+  const id = Number(req.params.id);
+  if (!Number.isInteger(id) || id <= 0) {
+    res.status(400).json({ error: "Invalid submission ID." });
+    return;
+  }
+  try {
+    const [deleted] = await db.delete(supplierProducts).where(eq7(supplierProducts.id, id)).returning({ id: supplierProducts.id });
+    if (!deleted) {
+      res.status(404).json({ error: "Supplier listing not found." });
+      return;
+    }
+    res.json({ deletedId: deleted.id });
+  } catch (error) {
+    console.error("DELETE /api/admin/supplier-products/:id failed:", error);
+    res.status(500).json({ error: "Unable to delete supplier submission." });
+  }
+});
+adminExtendedRouter.get("/users", async (_req, res) => {
+  try {
+    const userRows = await db.select({
+      id: users.id,
+      uid: users.uid,
+      name: users.name,
+      email: users.email,
+      role: users.role,
+      authProvider: users.authProvider,
+      createdAt: users.createdAt,
+      supplierCompany: suppliers.companyName
+    }).from(users).leftJoin(suppliers, eq7(users.id, suppliers.userId)).orderBy(desc2(users.createdAt));
+    const orderAggs = await db.select({
+      userId: orders.userId,
+      orderCount: count2(),
+      totalSpentMinor: sql3`coalesce(sum(${orders.totalMinor}), 0)::int`
+    }).from(orders).groupBy(orders.userId);
+    const aggMap = new Map(orderAggs.map((o) => [o.userId, o]));
+    res.json({
+      users: userRows.map((u) => ({
+        ...u,
+        supplierCompany: u.supplierCompany ?? null,
+        orderCount: Number(aggMap.get(u.id)?.orderCount || 0),
+        totalSpentMinor: Number(aggMap.get(u.id)?.totalSpentMinor || 0)
+      }))
+    });
+  } catch (error) {
+    console.error("GET /api/admin/users failed:", error);
+    res.status(500).json({ error: "Unable to load users directory." });
+  }
+});
+adminExtendedRouter.patch("/users/:id/role", async (req, res) => {
+  const id = Number(req.params.id);
+  if (!Number.isInteger(id) || id <= 0) {
+    res.status(400).json({ error: "Invalid user ID." });
+    return;
+  }
+  const parsed = updateUserRoleSchema.safeParse(req.body);
+  if (!parsed.success) {
+    res.status(400).json({ error: "Invalid role selection." });
+    return;
+  }
+  if (req.dbUser?.id === id && parsed.data.role !== "admin") {
+    res.status(400).json({ error: "You cannot remove your own administrator role." });
+    return;
+  }
+  try {
+    const [updated] = await db.update(users).set({ role: parsed.data.role, updatedAt: /* @__PURE__ */ new Date() }).where(eq7(users.id, id)).returning({
+      id: users.id,
+      name: users.name,
+      email: users.email,
+      role: users.role
+    });
+    if (!updated) {
+      res.status(404).json({ error: "User not found." });
+      return;
+    }
+    res.json({ user: updated });
+  } catch (error) {
+    console.error("PATCH /api/admin/users/:id/role failed:", error);
+    res.status(500).json({ error: "Unable to update user role." });
+  }
+});
+adminExtendedRouter.patch("/users/:id/password", async (req, res) => {
+  const id = Number(req.params.id);
+  if (!Number.isInteger(id) || id <= 0) {
+    res.status(400).json({ error: "Invalid user ID." });
+    return;
+  }
+  const parsed = z3.object({ password: z3.string().min(8, "Password must be at least 8 characters.").max(120) }).safeParse(req.body);
+  if (!parsed.success) {
+    res.status(400).json({ error: parsed.error.issues[0]?.message || "Invalid password." });
+    return;
+  }
+  try {
+    const [updated] = await db.update(users).set({ passwordHash: hashPassword(parsed.data.password), updatedAt: /* @__PURE__ */ new Date() }).where(eq7(users.id, id)).returning({ id: users.id, email: users.email });
+    if (!updated) {
+      res.status(404).json({ error: "User not found." });
+      return;
+    }
+    res.json({ updated: true, email: updated.email });
+  } catch (error) {
+    console.error("PATCH /api/admin/users/:id/password failed:", error);
+    res.status(500).json({ error: "Unable to update user password." });
+  }
+});
+adminExtendedRouter.get("/payments", async (_req, res) => {
+  try {
+    const rows = await db.select({
+      id: paymentAttempts.id,
+      provider: paymentAttempts.provider,
+      providerOrderId: paymentAttempts.providerOrderId,
+      providerPaymentId: paymentAttempts.providerPaymentId,
+      status: paymentAttempts.status,
+      amountMinor: paymentAttempts.amountMinor,
+      currency: paymentAttempts.currency,
+      customerName: users.name,
+      customerEmail: users.email,
+      orderNumber: orders.orderNumber,
+      failureReason: paymentAttempts.failureReason,
+      verifiedAt: paymentAttempts.verifiedAt,
+      createdAt: paymentAttempts.createdAt
+    }).from(paymentAttempts).innerJoin(users, eq7(paymentAttempts.userId, users.id)).leftJoin(orders, eq7(paymentAttempts.orderId, orders.id)).orderBy(desc2(paymentAttempts.createdAt)).limit(150);
+    res.json({ payments: rows });
+  } catch (error) {
+    console.error("GET /api/admin/payments failed:", error);
+    res.status(500).json({ error: "Unable to load payment attempts." });
   }
 });
 
@@ -3996,7 +4018,7 @@ apiRouter.get("/products", async (req, res) => {
     if (maxPrice !== null && !Number.isNaN(maxPrice) && maxPrice > 0) {
       conditions.push(lte(products.priceMinor, Math.round(maxPrice * 100)));
     }
-    const orderByClause = sort === "price_asc" ? [asc3(products.priceMinor), asc3(products.name)] : sort === "price_desc" ? [desc3(products.priceMinor), asc3(products.name)] : sort === "newest" ? [desc3(products.createdAt), asc3(products.name)] : [desc3(products.isFeatured), asc3(products.id)];
+    const orderByClause = sort === "price_asc" ? [asc3(products.priceMinor), asc3(products.name)] : sort === "price_desc" ? [desc3(products.priceMinor), asc3(products.name)] : sort === "newest" ? [desc3(products.createdAt), asc3(products.name)] : [desc3(products.isFeatured), desc3(products.createdAt), asc3(products.id)];
     const rows = await db.select({
       id: products.id,
       categoryId: products.categoryId,
@@ -4745,6 +4767,7 @@ apiRouter.post("/admin/products", requireAdmin, async (req, res) => {
       isVisible: data.isVisible,
       isFeatured: data.isFeatured
     }).returning();
+    invalidateChatCatalogCache();
     res.status(201).json({ product: created });
   } catch (error) {
     const pgCode = error?.code || error?.cause?.code;
@@ -4783,6 +4806,7 @@ apiRouter.patch("/admin/products/:id", requireAdmin, async (req, res) => {
       res.status(404).json({ error: "Product not found." });
       return;
     }
+    invalidateChatCatalogCache();
     res.json({ product: updated });
   } catch (error) {
     const pgCode = error?.code || error?.cause?.code;
@@ -4806,6 +4830,7 @@ apiRouter.delete("/admin/products/:id", requireAdmin, async (req, res) => {
       res.status(404).json({ error: "Product not found." });
       return;
     }
+    invalidateChatCatalogCache();
     res.json({ deletedId: deleted.id });
   } catch (error) {
     console.error("DELETE /api/admin/products/:id failed:", error);
@@ -4846,6 +4871,7 @@ apiRouter.post("/admin/categories", requireAdmin, async (req, res) => {
       description: parsed.data.description,
       sortOrder: parsed.data.sortOrder
     }).returning();
+    invalidateChatCatalogCache();
     res.status(201).json({ category: created });
   } catch (error) {
     const pgCode = error?.code || error?.cause?.code;
@@ -4881,6 +4907,7 @@ apiRouter.patch("/admin/categories/:id", requireAdmin, async (req, res) => {
       res.status(404).json({ error: "Category not found." });
       return;
     }
+    invalidateChatCatalogCache();
     res.json({ category: updated });
   } catch (error) {
     const pgCode = error?.code || error?.cause?.code;
@@ -4904,6 +4931,7 @@ apiRouter.delete("/admin/categories/:id", requireAdmin, async (req, res) => {
       res.status(404).json({ error: "Category not found." });
       return;
     }
+    invalidateChatCatalogCache();
     res.json({ deletedId: deleted.id });
   } catch (error) {
     console.error("DELETE /api/admin/categories/:id failed:", error);
@@ -5035,6 +5063,135 @@ apiRouter.use("/supplier", supplierRouter);
 apiRouter.use("/admin", adminExtendedRouter);
 apiRouter.use("/chat", chatRouter);
 
+// src/server/imageProxy.ts
+import dns from "node:dns/promises";
+import net from "node:net";
+var MAX_IMAGE_BYTES = 5 * 1024 * 1024;
+var FETCH_TIMEOUT_MS = 6e3;
+function isPrivateIpv4(ip) {
+  const parts = ip.split(".").map(Number);
+  if (parts.length !== 4 || parts.some((n) => !Number.isInteger(n) || n < 0 || n > 255)) {
+    return true;
+  }
+  const [a, b] = parts;
+  if (a === 0 || a === 10 || a === 127) return true;
+  if (a === 169 && b === 254) return true;
+  if (a === 172 && b >= 16 && b <= 31) return true;
+  if (a === 192 && b === 168) return true;
+  if (a === 100 && b >= 64 && b <= 127) return true;
+  if (a >= 224) return true;
+  return false;
+}
+function isPrivateIp(ip) {
+  const lower = ip.toLowerCase();
+  if (net.isIPv4(lower)) return isPrivateIpv4(lower);
+  if (net.isIPv6(lower)) {
+    if (lower === "::1" || lower === "::") return true;
+    if (lower.startsWith("fc") || lower.startsWith("fd") || lower.startsWith("fe80:")) {
+      return true;
+    }
+    const mapped = lower.match(/^::ffff:(\d+\.\d+\.\d+\.\d+)$/);
+    if (mapped) return isPrivateIpv4(mapped[1]);
+    return false;
+  }
+  return true;
+}
+function isBlockedHostname(hostname) {
+  const h = hostname.toLowerCase().replace(/^\[|\]$/g, "");
+  if (!h) return true;
+  if (h === "localhost" || h.endsWith(".localhost") || h.endsWith(".local") || h.endsWith(".internal")) {
+    return true;
+  }
+  if (net.isIP(h)) return isPrivateIp(h);
+  return false;
+}
+async function assertPublicHttpUrl(rawUrl) {
+  let parsed;
+  try {
+    parsed = new URL(rawUrl);
+  } catch {
+    throw new Error("Invalid URL.");
+  }
+  if (parsed.protocol !== "http:" && parsed.protocol !== "https:") {
+    throw new Error("Unsupported protocol.");
+  }
+  if (isBlockedHostname(parsed.hostname)) {
+    throw new Error("Host not allowed.");
+  }
+  if (!net.isIP(parsed.hostname)) {
+    const records = await dns.lookup(parsed.hostname, { all: true, verbatim: true });
+    if (!records.length || records.some((r) => isPrivateIp(r.address))) {
+      throw new Error("Resolved host not allowed.");
+    }
+  }
+  return parsed;
+}
+async function handleImageProxy(req, res) {
+  const raw = typeof req.query.url === "string" ? req.query.url.trim() : "";
+  if (!raw || raw.length > 2048) {
+    res.status(400).json({ error: "Missing or invalid url query parameter." });
+    return;
+  }
+  let targetUrl;
+  try {
+    targetUrl = await assertPublicHttpUrl(raw);
+  } catch {
+    res.status(400).json({ error: "Image URL is not permitted." });
+    return;
+  }
+  try {
+    let currentUrl = targetUrl;
+    let upstream = null;
+    for (let redirects = 0; redirects < 4; redirects += 1) {
+      upstream = await fetch(currentUrl.toString(), {
+        redirect: "manual",
+        signal: AbortSignal.timeout(FETCH_TIMEOUT_MS),
+        headers: {
+          Accept: "image/avif,image/webp,image/png,image/jpeg,image/*;q=0.8",
+          "User-Agent": "KOVA-Studio-ImageProxy/1.0"
+        }
+      });
+      if (upstream.status >= 300 && upstream.status < 400) {
+        const location = upstream.headers.get("location");
+        if (!location) {
+          res.status(502).json({ error: "Invalid redirect from image host." });
+          return;
+        }
+        const nextUrl = new URL(location, currentUrl);
+        currentUrl = await assertPublicHttpUrl(nextUrl.toString());
+        continue;
+      }
+      break;
+    }
+    if (!upstream || !upstream.ok) {
+      res.status(502).json({ error: "Could not load image from upstream host." });
+      return;
+    }
+    const contentType = (upstream.headers.get("content-type") || "").split(";")[0].trim().toLowerCase();
+    if (!contentType.startsWith("image/")) {
+      res.status(415).json({ error: "Upstream resource is not an image." });
+      return;
+    }
+    const contentLengthHeader = Number(upstream.headers.get("content-length") || "0");
+    if (contentLengthHeader > MAX_IMAGE_BYTES) {
+      res.status(413).json({ error: "Image exceeds maximum allowed size." });
+      return;
+    }
+    const arrayBuf = await upstream.arrayBuffer();
+    if (arrayBuf.byteLength === 0 || arrayBuf.byteLength > MAX_IMAGE_BYTES) {
+      res.status(413).json({ error: "Image size is out of bounds." });
+      return;
+    }
+    res.setHeader("Content-Type", contentType);
+    res.setHeader("Access-Control-Allow-Origin", "*");
+    res.setHeader("Cache-Control", "public, max-age=86400");
+    res.setHeader("X-Content-Type-Options", "nosniff");
+    res.status(200).send(Buffer.from(arrayBuf));
+  } catch {
+    res.status(502).json({ error: "Failed to fetch image." });
+  }
+}
+
 // src/server/app.ts
 function createApiApp() {
   const app = express5();
@@ -5045,6 +5202,9 @@ function createApiApp() {
     res.setHeader("X-Content-Type-Options", "nosniff");
     res.setHeader("Referrer-Policy", "strict-origin-when-cross-origin");
     next();
+  });
+  app.get("/api/image-proxy", (req, res) => {
+    void handleImageProxy(req, res);
   });
   app.use("/api", (_req, res, next) => {
     applyPrivateNoStore(res);
