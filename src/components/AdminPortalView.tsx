@@ -62,10 +62,16 @@ type AdminTab =
   | 'exports';
 
 const INPUT =
-  'w-full h-9 px-3 rounded-[3px] bg-white dark:bg-[#1E1E22] border border-[#171716]/15 dark:border-white/15 text-xs text-[#171716] dark:text-[#F3F1EC] placeholder:text-[#7B766C] dark:placeholder:text-[#8E8A81] focus:outline-none focus:border-[#3B66F5] dark:focus:border-[#6389FF]';
+  'w-full h-10 px-3 rounded-[3px] bg-white/85 dark:bg-white/[0.05] border border-[#171716]/15 dark:border-white/15 text-xs text-[#171716] dark:text-[#F3F1EC] placeholder:text-[#7B766C] dark:placeholder:text-[#8E8A81] focus:outline-none focus:border-[#3B66F5] transition-colors';
 
 const SELECT_COMPACT =
-  'h-7 px-2 rounded-[3px] bg-white dark:bg-[#1E1E22] border border-[#171716]/15 dark:border-white/15 text-[11px] font-mono text-[#171716] dark:text-[#F3F1EC] focus:outline-none focus:border-[#3B66F5] dark:focus:border-[#6389FF]';
+  'h-7 px-2 rounded-[3px] bg-white/85 dark:bg-white/[0.06] border border-[#171716]/15 dark:border-white/15 text-[11px] font-mono text-[#171716] dark:text-[#F3F1EC] focus:outline-none focus:border-[#3B66F5] transition-colors';
+
+const BTN_PRIMARY =
+  'bg-[#171716] dark:bg-[#F3F1EC] text-[#FAF9F6] dark:text-[#141413] hover:bg-[#3B66F5] dark:hover:bg-[#3B66F5] dark:hover:text-white transition-colors';
+
+const BTN_APPROVE =
+  'border border-[#15803D]/30 bg-[#15803D]/[0.09] text-[#15803D] dark:text-[#4ADE80] hover:bg-[#15803D] hover:text-white dark:hover:bg-[#16A34A] dark:hover:text-white transition-colors';
 
 const NAV: { id: AdminTab; label: string; icon: React.ComponentType<{ className?: string }> }[] = [
   { id: 'overview', label: 'Overview', icon: Activity },
@@ -449,25 +455,28 @@ export function AdminPortalView() {
 
   const themeLabel = theme === 'dark' ? 'Switch to light theme' : 'Switch to dark theme';
 
-  // Distinct standalone authentication gate when unauthenticated or non-admin
+  // Distinct standalone authentication gate matching the main KOVA storefront aesthetic
   if (!authReady) {
     return (
-      <div className="min-h-screen bg-[#E6E1D8] dark:bg-[#0E0E10] flex items-center justify-center transition-colors">
-        <div className="w-5 h-5 border-2 border-[#3B66F5] border-t-transparent rounded-full animate-spin" />
+      <div className="min-h-screen flex items-center justify-center">
+        <div className="w-5 h-5 border-2 border-[#171716] dark:border-[#F3F1EC] border-t-transparent rounded-full animate-spin" />
       </div>
     );
   }
 
   if (!user || user.role !== 'admin') {
     return (
-      <div className="min-h-screen relative bg-[#E6E1D8] dark:bg-[#0E0E10] text-[#171716] dark:text-[#F3F1EC] flex items-center justify-center p-4 transition-colors">
+      <div
+        data-testid="admin-gate"
+        className="min-h-screen relative text-[#171716] dark:text-[#F3F1EC] flex items-center justify-center p-4"
+      >
         <button
           type="button"
           onClick={toggleTheme}
           data-testid="admin-theme-toggle"
           aria-label={themeLabel}
           title={theme === 'dark' ? 'Light theme' : 'Dark theme'}
-          className="fixed top-4 right-4 h-9 px-3 rounded-[3px] bg-[#F7F5F0] dark:bg-[#17171A] border border-[#171716]/12 dark:border-white/12 text-[#5C5851] dark:text-[#A4A097] hover:text-[#171716] dark:hover:text-[#F3F1EC] hover:bg-[#171716]/6 dark:hover:bg-white/10 inline-flex items-center gap-2 text-xs font-medium transition-colors cursor-pointer"
+          className="glass-bar fixed top-4 right-4 h-9 px-3 rounded-[3px] text-[#5C5851] dark:text-[#A4A097] hover:text-[#171716] dark:hover:text-[#F3F1EC] inline-flex items-center gap-2 text-xs font-medium transition-colors cursor-pointer"
         >
           {theme === 'dark' ? (
             <>
@@ -482,28 +491,28 @@ export function AdminPortalView() {
           )}
         </button>
 
-        <div className="w-full max-w-md rounded-sm bg-[#F7F5F0] dark:bg-[#17171A] border border-[#171716]/12 dark:border-white/12 p-8">
+        <div className="w-full max-w-lg glass-surface rounded-sm p-8 sm:p-10">
           <div className="flex items-center justify-between mb-6">
-            <div className="flex items-center gap-2 text-[#5C5851] dark:text-[#A4A097]">
-              <Lock className="w-4 h-4 text-[#3B66F5] dark:text-[#6389FF]" />
-              <span className="font-mono text-[11px] uppercase tracking-[0.14em]">
+            <div className="flex items-center gap-2 text-[#6B665D] dark:text-[#9A968E]">
+              <Lock className="w-3.5 h-3.5" aria-hidden="true" />
+              <span className="font-mono text-xs uppercase tracking-wider">
                 Restricted Operations
               </span>
             </div>
             <KovaStepMark className="w-5 h-3.5 text-[#171716] dark:text-[#F3F1EC]" />
           </div>
 
-          <h1 className="font-display text-2xl font-bold tracking-[-0.02em] text-[#171716] dark:text-[#F3F1EC]">
+          <h1 className="font-display text-3xl font-bold tracking-[-0.025em] text-[#171716] dark:text-[#F3F1EC]">
             Administrator Sign In
           </h1>
-          <p className="mt-1.5 text-xs text-[#5C5851] dark:text-[#A4A097]">
+          <p className="mt-2 text-sm text-[#5C5851] dark:text-[#A4A097]">
             Direct console access for authorized operators only.
           </p>
 
           {(loginError || (user && user.role !== 'admin')) && (
             <div
               role="alert"
-              className="mt-5 px-3 py-2.5 rounded-[3px] bg-[#FEE2E2] dark:bg-[#7F1D1D]/35 border border-[#EF4444]/30 text-xs text-[#991B1B] dark:text-[#FCA5A5]"
+              className="mt-6 px-4 py-3 rounded-[3px] bg-[#FEF2F2] dark:bg-[#B91C1C]/15 border border-[#B91C1C]/25 text-sm text-[#991B1B] dark:text-[#FCA5A5]"
             >
               {loginError || 'Signed-in account does not hold administrator privileges.'}
             </div>
@@ -513,39 +522,58 @@ export function AdminPortalView() {
             type="button"
             disabled={loginBusy}
             onClick={handleAdminGoogleLogin}
-            className="mt-6 w-full h-10 rounded-[3px] bg-[#171716] dark:bg-[#F3F1EC] text-[#F7F5F0] dark:text-[#141413] text-xs font-semibold hover:opacity-90 transition-opacity cursor-pointer disabled:opacity-50"
+            className="mt-7 w-full h-12 px-4 rounded-[3px] bg-white/85 dark:bg-white/[0.06] border border-[#171716]/15 dark:border-white/15 text-sm font-medium text-[#171716] dark:text-[#F3F1EC] hover:bg-white dark:hover:bg-white/12 hover:border-[#171716]/30 dark:hover:border-white/30 transition-colors inline-flex items-center justify-center gap-2.5 cursor-pointer disabled:opacity-50"
           >
-            Continue with Authorized Google Account
+            <svg className="w-4 h-4 shrink-0" viewBox="0 0 24 24" aria-hidden="true">
+              <path
+                fill="#4285F4"
+                d="M23.49 12.27c0-.79-.07-1.54-.2-2.27H12v4.3h6.45a5.52 5.52 0 0 1-2.39 3.62v3h3.87c2.26-2.08 3.56-5.15 3.56-8.65Z"
+              />
+              <path
+                fill="#34A853"
+                d="M12 24c3.24 0 5.95-1.07 7.93-2.9l-3.87-3c-1.07.72-2.44 1.15-4.06 1.15-3.12 0-5.77-2.11-6.71-4.95H1.29v3.1A12 12 0 0 0 12 24Z"
+              />
+              <path
+                fill="#FBBC05"
+                d="M5.29 14.3a7.21 7.21 0 0 1 0-4.6V6.6H1.29a12 12 0 0 0 0 10.8l4-3.1Z"
+              />
+              <path
+                fill="#EA4335"
+                d="M12 4.75c1.76 0 3.34.61 4.58 1.8l3.44-3.44C17.95 1.19 15.24 0 12 0A12 12 0 0 0 1.29 6.6l4 3.1C6.23 6.86 8.88 4.75 12 4.75Z"
+              />
+            </svg>
+            <span>Continue with Authorized Google Account</span>
           </button>
 
-          <div className="my-5 flex items-center gap-3 text-[10px] font-mono uppercase tracking-wider text-[#6B675E] dark:text-[#9A968E]">
-            <div className="flex-1 h-px bg-[#171716]/12 dark:bg-white/12" />
-            <span>or credentials</span>
-            <div className="flex-1 h-px bg-[#171716]/12 dark:bg-white/12" />
+          <div className="my-6 flex items-center gap-3 text-xs text-[#6B675E] dark:text-[#9A968E]">
+            <div className="flex-1 h-px bg-[#171716]/10 dark:bg-white/10" />
+            <span>or continue with email</span>
+            <div className="flex-1 h-px bg-[#171716]/10 dark:bg-white/10" />
           </div>
 
-          <form onSubmit={handleAdminEmailLogin} noValidate className="space-y-3.5">
+          <form onSubmit={handleAdminEmailLogin} noValidate className="space-y-4">
             <div>
               <label
                 htmlFor="admin-email"
-                className="block text-[11px] font-medium text-[#5C5851] dark:text-[#A4A097] mb-1"
+                className="block text-xs font-medium text-[#5C5851] dark:text-[#A4A097] mb-1.5"
               >
-                Email
+                Email Address
               </label>
               <input
                 id="admin-email"
                 type="email"
                 required
                 autoComplete="email"
+                placeholder="admin@kovastudio.com"
                 value={loginEmail}
                 onChange={(e) => setLoginEmail(e.target.value)}
-                className={INPUT}
+                className="w-full h-11 px-3.5 rounded-[3px] bg-white/85 dark:bg-white/[0.05] border border-[#171716]/15 dark:border-white/15 text-sm text-[#171716] dark:text-[#F3F1EC] placeholder:text-[#7B766C] dark:placeholder:text-[#8E8A81] focus:outline-none focus:border-[#3B66F5] transition-colors"
               />
             </div>
             <div>
               <label
                 htmlFor="admin-password"
-                className="block text-[11px] font-medium text-[#5C5851] dark:text-[#A4A097] mb-1"
+                className="block text-xs font-medium text-[#5C5851] dark:text-[#A4A097] mb-1.5"
               >
                 Password
               </label>
@@ -555,24 +583,25 @@ export function AdminPortalView() {
                   type={showPassword ? 'text' : 'password'}
                   required
                   autoComplete="current-password"
+                  placeholder="Enter your password"
                   value={loginPassword}
                   onChange={(e) => setLoginPassword(e.target.value)}
-                  className={`${INPUT} pr-9`}
+                  className="w-full h-11 pl-3.5 pr-10 rounded-[3px] bg-white/85 dark:bg-white/[0.05] border border-[#171716]/15 dark:border-white/15 text-sm text-[#171716] dark:text-[#F3F1EC] placeholder:text-[#7B766C] dark:placeholder:text-[#8E8A81] focus:outline-none focus:border-[#3B66F5] transition-colors"
                 />
                 <button
                   type="button"
                   onClick={() => setShowPassword((prev) => !prev)}
                   aria-label={showPassword ? 'Hide password' : 'Show password'}
-                  className="absolute right-0 top-0 h-9 w-9 flex items-center justify-center text-[#6B675E] dark:text-[#9A968E] hover:text-[#171716] dark:hover:text-[#F3F1EC] cursor-pointer"
+                  className="absolute right-0 top-0 h-11 w-10 flex items-center justify-center text-[#6B675E] dark:text-[#9A968E] hover:text-[#171716] dark:hover:text-[#F3F1EC] cursor-pointer"
                 >
-                  {showPassword ? <EyeOff className="w-3.5 h-3.5" /> : <Eye className="w-3.5 h-3.5" />}
+                  {showPassword ? <EyeOff className="w-4 h-4" /> : <Eye className="w-4 h-4" />}
                 </button>
               </div>
             </div>
             <button
               type="submit"
               disabled={loginBusy}
-              className="w-full h-10 rounded-[3px] bg-[#3B66F5] hover:bg-[#2A53DC] text-white text-xs font-semibold transition-colors cursor-pointer disabled:opacity-50"
+              className={`w-full h-12 px-5 rounded-[3px] text-sm font-medium cursor-pointer disabled:opacity-50 ${BTN_PRIMARY}`}
             >
               {loginBusy ? 'Verifying…' : 'Authenticate'}
             </button>
@@ -582,7 +611,7 @@ export function AdminPortalView() {
             <button
               type="button"
               onClick={() => logout(ADMIN_PORTAL_PATH)}
-              className="mt-4 w-full h-8 text-[11px] font-medium text-[#5C5851] dark:text-[#A4A097] hover:text-[#171716] dark:hover:text-[#F3F1EC] cursor-pointer"
+              className="mt-5 w-full h-8 text-xs font-medium text-[#5C5851] dark:text-[#A4A097] hover:text-[#171716] dark:hover:text-[#F3F1EC] cursor-pointer"
             >
               Sign out of {user.email}
             </button>
@@ -651,8 +680,8 @@ export function AdminPortalView() {
                 <span
                   className={`font-mono text-[10px] tabular-nums ${
                     active
-                      ? 'text-[#F7F5F0]/80 dark:text-[#141413]/75'
-                      : 'text-[#3B66F5] dark:text-[#6389FF]'
+                      ? 'text-[#FAF9F6]/75 dark:text-[#141413]/75'
+                      : 'text-[#6B675E] dark:text-[#9A968E]'
                   }`}
                 >
                   {badge}
@@ -692,22 +721,22 @@ export function AdminPortalView() {
   );
 
   return (
-    <div className="min-h-screen flex bg-[#E6E1D8] dark:bg-[#0E0E10] text-[#171716] dark:text-[#F3F1EC] transition-colors">
-      <aside className="hidden lg:block w-60 shrink-0 bg-[#F7F5F0] dark:bg-[#17171A] border-r border-[#171716]/10 dark:border-white/10 sticky top-0 h-screen">
+    <div className="min-h-screen flex text-[#171716] dark:text-[#F3F1EC]">
+      <aside className="hidden lg:block w-60 shrink-0 glass-bar border-y-0 border-l-0 rounded-none sticky top-0 h-screen">
         {navContent}
       </aside>
 
       {sidebarOpen && (
         <div className="fixed inset-0 z-40 lg:hidden flex">
-          <div className="fixed inset-0 bg-black/50 dark:bg-black/70" onClick={() => setSidebarOpen(false)} />
-          <aside className="relative z-10 w-64 max-w-[82vw] bg-[#F7F5F0] dark:bg-[#17171A] border-r border-[#171716]/12 dark:border-white/12 h-full">
+          <div className="fixed inset-0 bg-black/45 dark:bg-black/65 backdrop-blur-[2px]" onClick={() => setSidebarOpen(false)} />
+          <aside className="relative z-10 w-64 max-w-[82vw] bg-[#F7F5F0]/96 dark:bg-[#17171A]/96 backdrop-blur-xl border-r border-[#171716]/12 dark:border-white/12 h-full">
             {navContent}
           </aside>
         </div>
       )}
 
       <div className="flex-1 min-w-0 flex flex-col">
-        <header className="sticky top-0 z-30 h-14 bg-[#F7F5F0] dark:bg-[#17171A] border-b border-[#171716]/10 dark:border-white/10 px-4 sm:px-6 flex items-center justify-between gap-4">
+        <header className="sticky top-0 z-30 h-14 glass-bar border-x-0 border-t-0 rounded-none px-4 sm:px-6 flex items-center justify-between gap-4">
           <div className="flex items-center gap-3">
             <button
               type="button"
@@ -729,7 +758,7 @@ export function AdminPortalView() {
               data-testid="admin-theme-toggle"
               aria-label={themeLabel}
               title={theme === 'dark' ? 'Light theme' : 'Dark theme'}
-              className="h-8 px-2.5 rounded-[3px] border border-[#171716]/12 dark:border-white/12 bg-white dark:bg-[#1E1E22] text-xs font-medium text-[#171716] dark:text-[#F3F1EC] inline-flex items-center gap-1.5 hover:bg-[#E6E1D8]/50 dark:hover:bg-white/10 transition-colors cursor-pointer"
+              className="h-8 px-2.5 rounded-[3px] border border-[#171716]/15 dark:border-white/15 bg-white/75 dark:bg-white/[0.06] text-xs font-medium text-[#171716] dark:text-[#F3F1EC] inline-flex items-center gap-1.5 hover:bg-white dark:hover:bg-white/12 transition-colors cursor-pointer"
             >
               {theme === 'dark' ? (
                 <>
@@ -748,7 +777,7 @@ export function AdminPortalView() {
               type="button"
               onClick={() => loadAll()}
               disabled={loading}
-              className="h-8 px-3 rounded-[3px] border border-[#171716]/12 dark:border-white/12 bg-white dark:bg-[#1E1E22] text-xs font-medium text-[#171716] dark:text-[#F3F1EC] inline-flex items-center gap-1.5 hover:bg-[#E6E1D8]/50 dark:hover:bg-white/10 cursor-pointer disabled:opacity-50"
+              className="h-8 px-3 rounded-[3px] border border-[#171716]/15 dark:border-white/15 bg-white/75 dark:bg-white/[0.06] text-xs font-medium text-[#171716] dark:text-[#F3F1EC] inline-flex items-center gap-1.5 hover:bg-white dark:hover:bg-white/12 transition-colors cursor-pointer disabled:opacity-50"
             >
               <RefreshCw className={`w-3.5 h-3.5 ${loading ? 'animate-spin' : ''}`} />
               <span>Sync</span>
@@ -758,7 +787,7 @@ export function AdminPortalView() {
 
         <main className="flex-1 p-4 sm:p-6 max-w-[1480px] w-full mx-auto space-y-6">
           {loadError && (
-            <div className="px-4 py-3 rounded-[3px] bg-[#FEE2E2] dark:bg-[#7F1D1D]/35 border border-[#EF4444]/30 text-xs font-medium text-[#991B1B] dark:text-[#FCA5A5]">
+            <div className="px-4 py-3 rounded-[3px] bg-[#FEF2F2] dark:bg-[#B91C1C]/15 border border-[#B91C1C]/25 text-xs font-medium text-[#991B1B] dark:text-[#FCA5A5]">
               {loadError}
             </div>
           )}
@@ -780,7 +809,7 @@ export function AdminPortalView() {
                 ].map((m) => (
                   <div
                     key={m.label}
-                    className="p-4 rounded-sm bg-[#F7F5F0] dark:bg-[#17171A] border border-[#171716]/10 dark:border-white/10"
+                    className="p-4 rounded-sm glass-surface"
                   >
                     <p className="text-[11px] font-medium text-[#6B675E] dark:text-[#9A968E]">
                       {m.label}
@@ -793,7 +822,7 @@ export function AdminPortalView() {
               </section>
 
               <div className="grid grid-cols-1 xl:grid-cols-2 gap-5">
-                <section className="rounded-sm bg-[#F7F5F0] dark:bg-[#17171A] border border-[#171716]/10 dark:border-white/10 overflow-hidden">
+                <section className="rounded-sm glass-surface overflow-hidden">
                   <div className="px-5 py-3.5 border-b border-[#171716]/10 dark:border-white/10 flex items-center justify-between">
                     <h2 className="font-display text-sm font-semibold text-[#171716] dark:text-[#F3F1EC]">
                       Supplier Submissions Waiting
@@ -801,7 +830,7 @@ export function AdminPortalView() {
                     <button
                       type="button"
                       onClick={() => setTab('queue')}
-                      className="text-xs font-medium text-[#3B66F5] dark:text-[#6389FF] hover:underline cursor-pointer"
+                      className="text-xs font-medium text-[#171716] dark:text-[#F3F1EC] hover:text-[#3B66F5] dark:hover:text-[#7BA1FF] underline underline-offset-4 cursor-pointer"
                     >
                       Open Queue →
                     </button>
@@ -830,7 +859,7 @@ export function AdminPortalView() {
                               type="button"
                               disabled={instantBusyId === item.id}
                               onClick={() => instantApproveAndList(item)}
-                              className="h-7 px-2.5 rounded-[3px] bg-[#16A34A] hover:bg-[#15803D] text-white text-[11px] font-semibold inline-flex items-center gap-1 cursor-pointer disabled:opacity-50"
+                              className={`h-7 px-2.5 rounded-[3px] text-[11px] font-semibold inline-flex items-center gap-1 cursor-pointer disabled:opacity-50 ${BTN_APPROVE}`}
                             >
                               <CheckCircle2 className="w-3 h-3" />
                               <span>{instantBusyId === item.id ? 'Listing…' : 'Approve Live'}</span>
@@ -838,7 +867,7 @@ export function AdminPortalView() {
                             <button
                               type="button"
                               onClick={() => openReviewModal(item)}
-                              className="h-7 px-2.5 rounded-[3px] bg-[#3B66F5] hover:bg-[#2A53DC] text-white text-[11px] font-semibold cursor-pointer"
+                              className={`h-7 px-2.5 rounded-[3px] text-[11px] font-semibold cursor-pointer ${BTN_PRIMARY}`}
                             >
                               Review
                             </button>
@@ -849,7 +878,7 @@ export function AdminPortalView() {
                   </div>
                 </section>
 
-                <section className="rounded-sm bg-[#F7F5F0] dark:bg-[#17171A] border border-[#171716]/10 dark:border-white/10 overflow-hidden">
+                <section className="rounded-sm glass-surface overflow-hidden">
                   <div className="px-5 py-3.5 border-b border-[#171716]/10 dark:border-white/10 flex items-center justify-between">
                     <h2 className="font-display text-sm font-semibold text-[#171716] dark:text-[#F3F1EC]">
                       Recent Orders
@@ -857,7 +886,7 @@ export function AdminPortalView() {
                     <button
                       type="button"
                       onClick={() => setTab('orders')}
-                      className="text-xs font-medium text-[#3B66F5] dark:text-[#6389FF] hover:underline cursor-pointer"
+                      className="text-xs font-medium text-[#171716] dark:text-[#F3F1EC] hover:text-[#3B66F5] dark:hover:text-[#7BA1FF] underline underline-offset-4 cursor-pointer"
                     >
                       All Orders →
                     </button>
@@ -893,10 +922,10 @@ export function AdminPortalView() {
           )}
 
           {tab === 'queue' && (
-            <section className="rounded-sm bg-[#F7F5F0] dark:bg-[#17171A] border border-[#171716]/10 dark:border-white/10 overflow-x-auto">
+            <section className="rounded-sm glass-surface overflow-x-auto">
               <table className="w-full text-left border-collapse text-xs">
                 <thead>
-                  <tr className="border-b border-[#171716]/10 dark:border-white/10 bg-[#EFECE5] dark:bg-[#131316] text-[10px] font-mono uppercase tracking-wider text-[#6B675E] dark:text-[#9A968E]">
+                  <tr className="border-b border-[#171716]/10 dark:border-white/10 bg-[#171716]/[0.035] dark:bg-white/[0.035] text-[10px] font-mono uppercase tracking-wider text-[#6B675E] dark:text-[#9A968E]">
                     <th className="py-2.5 px-4 font-medium">Product / SKU</th>
                     <th className="py-2.5 px-3 font-medium">Supplier</th>
                     <th className="py-2.5 px-3 font-medium">Status</th>
@@ -973,7 +1002,7 @@ export function AdminPortalView() {
                                   type="button"
                                   disabled={instantBusyId === item.id}
                                   onClick={() => instantApproveAndList(item)}
-                                  className="h-7 px-2.5 rounded-[3px] bg-[#16A34A] hover:bg-[#15803D] text-white text-[11px] font-semibold inline-flex items-center gap-1 cursor-pointer disabled:opacity-50"
+                                  className={`h-7 px-2.5 rounded-[3px] text-[11px] font-semibold inline-flex items-center gap-1 cursor-pointer disabled:opacity-50 ${BTN_APPROVE}`}
                                 >
                                   <CheckCircle2 className="w-3 h-3" />
                                   <span>{instantBusyId === item.id ? 'Listing…' : 'Approve Live'}</span>
@@ -982,7 +1011,7 @@ export function AdminPortalView() {
                               <button
                                 type="button"
                                 onClick={() => openReviewModal(item)}
-                                className="h-7 px-2.5 rounded-[3px] bg-[#3B66F5] hover:bg-[#2A53DC] text-white text-[11px] font-semibold cursor-pointer"
+                                className={`h-7 px-2.5 rounded-[3px] text-[11px] font-semibold cursor-pointer ${BTN_PRIMARY}`}
                               >
                                 Decide
                               </button>
@@ -1014,16 +1043,16 @@ export function AdminPortalView() {
                 <button
                   type="button"
                   onClick={() => setNewSupplierOpen(true)}
-                  className="h-8 px-3 rounded-[3px] bg-[#3B66F5] hover:bg-[#2A53DC] text-white text-xs font-semibold inline-flex items-center gap-1.5 cursor-pointer"
+                  className={`h-8 px-3 rounded-[3px] text-xs font-semibold inline-flex items-center gap-1.5 cursor-pointer ${BTN_PRIMARY}`}
                 >
                   <Plus className="w-3.5 h-3.5" />
                   <span>Create Supplier</span>
                 </button>
               </div>
-              <div className="rounded-sm bg-[#F7F5F0] dark:bg-[#17171A] border border-[#171716]/10 dark:border-white/10 overflow-x-auto">
+              <div className="rounded-sm glass-surface overflow-x-auto">
                 <table className="w-full text-left border-collapse text-xs">
                   <thead>
-                    <tr className="border-b border-[#171716]/10 dark:border-white/10 bg-[#EFECE5] dark:bg-[#131316] text-[10px] font-mono uppercase tracking-wider text-[#6B675E] dark:text-[#9A968E]">
+                    <tr className="border-b border-[#171716]/10 dark:border-white/10 bg-[#171716]/[0.035] dark:bg-white/[0.035] text-[10px] font-mono uppercase tracking-wider text-[#6B675E] dark:text-[#9A968E]">
                       <th className="py-2.5 px-4 font-medium">Company / Contact</th>
                       <th className="py-2.5 px-3 font-medium">Email / City</th>
                       <th className="py-2.5 px-3 font-medium">Status</th>
@@ -1119,10 +1148,10 @@ export function AdminPortalView() {
           )}
 
           {tab === 'orders' && (
-            <section className="rounded-sm bg-[#F7F5F0] dark:bg-[#17171A] border border-[#171716]/10 dark:border-white/10 overflow-x-auto">
+            <section className="rounded-sm glass-surface overflow-x-auto">
               <table className="w-full text-left border-collapse text-xs">
                 <thead>
-                  <tr className="border-b border-[#171716]/10 dark:border-white/10 bg-[#EFECE5] dark:bg-[#131316] text-[10px] font-mono uppercase tracking-wider text-[#6B675E] dark:text-[#9A968E]">
+                  <tr className="border-b border-[#171716]/10 dark:border-white/10 bg-[#171716]/[0.035] dark:bg-white/[0.035] text-[10px] font-mono uppercase tracking-wider text-[#6B675E] dark:text-[#9A968E]">
                     <th className="py-2.5 px-4 font-medium">Order</th>
                     <th className="py-2.5 px-3 font-medium">Customer</th>
                     <th className="py-2.5 px-3 font-medium text-right">Total</th>
@@ -1192,7 +1221,7 @@ export function AdminPortalView() {
                               setTrackingDrafts((prev) => ({ ...prev, [ord.id]: e.target.value }))
                             }
                             placeholder="AWB / status note"
-                            className="h-7 flex-1 min-w-0 px-2 rounded-[3px] bg-white dark:bg-[#1E1E22] border border-[#171716]/15 dark:border-white/15 text-[11px] text-[#171716] dark:text-[#F3F1EC] focus:outline-none focus:border-[#3B66F5] dark:focus:border-[#6389FF]"
+                            className="h-7 flex-1 min-w-0 px-2 rounded-[3px] bg-white/85 dark:bg-white/[0.05] border border-[#171716]/15 dark:border-white/15 text-[11px] text-[#171716] dark:text-[#F3F1EC] focus:outline-none focus:border-[#3B66F5]"
                           />
                           <button
                             type="button"
@@ -1229,10 +1258,10 @@ export function AdminPortalView() {
           )}
 
           {tab === 'users' && (
-            <section className="rounded-sm bg-[#F7F5F0] dark:bg-[#17171A] border border-[#171716]/10 dark:border-white/10 overflow-x-auto">
+            <section className="rounded-sm glass-surface overflow-x-auto">
               <table className="w-full text-left border-collapse text-xs">
                 <thead>
-                  <tr className="border-b border-[#171716]/10 dark:border-white/10 bg-[#EFECE5] dark:bg-[#131316] text-[10px] font-mono uppercase tracking-wider text-[#6B675E] dark:text-[#9A968E]">
+                  <tr className="border-b border-[#171716]/10 dark:border-white/10 bg-[#171716]/[0.035] dark:bg-white/[0.035] text-[10px] font-mono uppercase tracking-wider text-[#6B675E] dark:text-[#9A968E]">
                     <th className="py-2.5 px-4 font-medium">User / Email</th>
                     <th className="py-2.5 px-3 font-medium">Provider</th>
                     <th className="py-2.5 px-3 font-medium text-right">Orders</th>
@@ -1292,10 +1321,10 @@ export function AdminPortalView() {
           )}
 
           {tab === 'payments' && (
-            <section className="rounded-sm bg-[#F7F5F0] dark:bg-[#17171A] border border-[#171716]/10 dark:border-white/10 overflow-x-auto">
+            <section className="rounded-sm glass-surface overflow-x-auto">
               <table className="w-full text-left border-collapse text-xs">
                 <thead>
-                  <tr className="border-b border-[#171716]/10 dark:border-white/10 bg-[#EFECE5] dark:bg-[#131316] text-[10px] font-mono uppercase tracking-wider text-[#6B675E] dark:text-[#9A968E]">
+                  <tr className="border-b border-[#171716]/10 dark:border-white/10 bg-[#171716]/[0.035] dark:bg-white/[0.035] text-[10px] font-mono uppercase tracking-wider text-[#6B675E] dark:text-[#9A968E]">
                     <th className="py-2.5 px-4 font-medium">Gateway Order ID</th>
                     <th className="py-2.5 px-3 font-medium">Customer</th>
                     <th className="py-2.5 px-3 font-medium">Status</th>
@@ -1350,10 +1379,10 @@ export function AdminPortalView() {
           )}
 
           {tab === 'subscribers' && (
-            <section className="rounded-sm bg-[#F7F5F0] dark:bg-[#17171A] border border-[#171716]/10 dark:border-white/10 overflow-x-auto">
+            <section className="rounded-sm glass-surface overflow-x-auto">
               <table className="w-full text-left border-collapse text-xs">
                 <thead>
-                  <tr className="border-b border-[#171716]/10 dark:border-white/10 bg-[#EFECE5] dark:bg-[#131316] text-[10px] font-mono uppercase tracking-wider text-[#6B675E] dark:text-[#9A968E]">
+                  <tr className="border-b border-[#171716]/10 dark:border-white/10 bg-[#171716]/[0.035] dark:bg-white/[0.035] text-[10px] font-mono uppercase tracking-wider text-[#6B675E] dark:text-[#9A968E]">
                     <th className="py-2.5 px-4 font-medium">Email</th>
                     <th className="py-2.5 px-3 font-medium">Source</th>
                     <th className="py-2.5 px-3 font-medium">Subscribed</th>
@@ -1459,7 +1488,7 @@ export function AdminPortalView() {
               ].map((exp) => (
                 <div
                   key={exp.title}
-                  className="p-5 rounded-sm bg-[#F7F5F0] dark:bg-[#17171A] border border-[#171716]/10 dark:border-white/10 flex flex-col justify-between gap-4"
+                  className="p-5 rounded-sm glass-surface flex flex-col justify-between gap-4"
                 >
                   <div>
                     <h3 className="font-display text-sm font-semibold text-[#171716] dark:text-[#F3F1EC]">
@@ -1470,7 +1499,7 @@ export function AdminPortalView() {
                   <button
                     type="button"
                     onClick={exp.onClick}
-                    className="h-8 px-3 rounded-[3px] border border-[#171716]/15 dark:border-white/15 bg-white dark:bg-[#1E1E22] text-xs font-medium text-[#171716] dark:text-[#F3F1EC] hover:bg-[#E6E1D8]/50 dark:hover:bg-white/10 inline-flex items-center gap-2 w-fit cursor-pointer"
+                    className={`h-8 px-3 rounded-[3px] text-xs font-medium inline-flex items-center gap-2 w-fit cursor-pointer ${BTN_PRIMARY}`}
                   >
                     <Download className="w-3.5 h-3.5" />
                     <span>Download</span>
@@ -1484,8 +1513,8 @@ export function AdminPortalView() {
 
       {/* Review Supplier Submission Modal */}
       {reviewing && (
-        <div className="fixed inset-0 z-50 bg-black/50 dark:bg-black/70 backdrop-blur-[2px] flex items-center justify-center p-4">
-          <div className="w-full max-w-lg rounded-sm bg-[#F7F5F0] dark:bg-[#17171A] border border-[#171716]/15 dark:border-white/15 shadow-2xl overflow-hidden">
+        <div className="fixed inset-0 z-50 bg-black/45 dark:bg-black/65 backdrop-blur-sm flex items-center justify-center p-4">
+          <div className="w-full max-w-lg rounded-sm bg-[#F7F5F0]/96 dark:bg-[#17171A]/96 backdrop-blur-xl border border-[#171716]/12 dark:border-white/15 shadow-2xl overflow-hidden">
             <div className="px-5 py-3.5 border-b border-[#171716]/10 dark:border-white/10 flex items-center justify-between">
               <div>
                 <p className="font-mono text-[10px] uppercase tracking-wider text-[#6B675E] dark:text-[#9A968E]">
@@ -1504,7 +1533,7 @@ export function AdminPortalView() {
               </button>
             </div>
             <div className="p-5 space-y-4 text-xs">
-              <div className="grid grid-cols-3 gap-3 p-3 rounded-[3px] bg-[#EFECE5] dark:bg-[#131316] border border-[#171716]/10 dark:border-white/10 font-mono">
+              <div className="grid grid-cols-3 gap-3 p-3 rounded-[3px] bg-[#171716]/[0.035] dark:bg-white/[0.04] border border-[#171716]/10 dark:border-white/10 font-mono">
                 <div>
                   <p className="text-[10px] text-[#6B675E] dark:text-[#9A968E]">Cost</p>
                   <p className="text-[#171716] dark:text-[#F3F1EC] tabular-nums">
@@ -1546,7 +1575,7 @@ export function AdminPortalView() {
                   value={reviewNote}
                   onChange={(e) => setReviewNote(e.target.value)}
                   placeholder="Optional pricing rationale or requested edits"
-                  className="w-full px-3 py-2 rounded-[3px] bg-white dark:bg-[#1E1E22] border border-[#171716]/15 dark:border-white/15 text-xs text-[#171716] dark:text-[#F3F1EC] focus:outline-none focus:border-[#3B66F5] dark:focus:border-[#6389FF]"
+                  className="w-full px-3 py-2 rounded-[3px] bg-white/85 dark:bg-white/[0.05] border border-[#171716]/15 dark:border-white/15 text-xs text-[#171716] dark:text-[#F3F1EC] focus:outline-none focus:border-[#3B66F5]"
                 />
               </div>
               <label className="inline-flex items-center gap-2 text-[#5C5851] dark:text-[#A4A097] cursor-pointer">
@@ -1558,12 +1587,12 @@ export function AdminPortalView() {
                 <span>Mark as featured when publishing live</span>
               </label>
             </div>
-            <div className="px-5 py-3.5 border-t border-[#171716]/10 dark:border-white/10 bg-[#EFECE5] dark:bg-[#131316] flex flex-wrap justify-end gap-2">
+            <div className="px-5 py-3.5 border-t border-[#171716]/10 dark:border-white/10 bg-[#171716]/[0.03] dark:bg-white/[0.03] flex flex-wrap justify-end gap-2">
               <button
                 type="button"
                 disabled={reviewBusy}
                 onClick={() => submitReview('reject')}
-                className="h-8 px-3 rounded-[3px] border border-[#EF4444]/40 text-[#991B1B] dark:text-[#FCA5A5] text-[11px] font-medium hover:bg-[#FEE2E2] dark:hover:bg-[#7F1D1D]/35 cursor-pointer"
+                className="h-8 px-3 rounded-[3px] border border-[#EF4444]/35 text-[#991B1B] dark:text-[#FCA5A5] text-[11px] font-medium hover:bg-[#FEF2F2] dark:hover:bg-[#7F1D1D]/35 cursor-pointer"
               >
                 Reject
               </button>
@@ -1571,7 +1600,7 @@ export function AdminPortalView() {
                 type="button"
                 disabled={reviewBusy}
                 onClick={() => submitReview('request_changes')}
-                className="h-8 px-3 rounded-[3px] border border-[#D97706]/40 text-[#92400E] dark:text-[#FCD34D] text-[11px] font-medium hover:bg-[#FEF3C7] dark:hover:bg-[#78350F]/35 cursor-pointer"
+                className="h-8 px-3 rounded-[3px] border border-[#D97706]/35 text-[#92400E] dark:text-[#FCD34D] text-[11px] font-medium hover:bg-[#FEF3C7] dark:hover:bg-[#78350F]/35 cursor-pointer"
               >
                 Request Changes
               </button>
@@ -1579,7 +1608,7 @@ export function AdminPortalView() {
                 type="button"
                 disabled={reviewBusy}
                 onClick={() => submitReview('approve')}
-                className="h-8 px-3 rounded-[3px] border border-[#3B66F5]/40 text-[#2A53DC] dark:text-[#7BA1FF] text-[11px] font-medium hover:bg-[#3B66F5]/10 cursor-pointer"
+                className="h-8 px-3 rounded-[3px] border border-[#171716]/20 dark:border-white/20 text-[#171716] dark:text-[#F3F1EC] text-[11px] font-medium hover:bg-[#171716]/8 dark:hover:bg-white/10 cursor-pointer"
               >
                 Approve Only
               </button>
@@ -1587,7 +1616,7 @@ export function AdminPortalView() {
                 type="button"
                 disabled={reviewBusy}
                 onClick={() => submitReview('list_to_store')}
-                className="h-8 px-3.5 rounded-[3px] bg-[#16A34A] hover:bg-[#15803D] text-white text-[11px] font-semibold cursor-pointer"
+                className={`h-8 px-3.5 rounded-[3px] text-[11px] font-semibold cursor-pointer ${BTN_APPROVE}`}
               >
                 Approve & List Live
               </button>
@@ -1598,10 +1627,10 @@ export function AdminPortalView() {
 
       {/* Create Supplier Modal */}
       {newSupplierOpen && (
-        <div className="fixed inset-0 z-50 bg-black/50 dark:bg-black/70 backdrop-blur-[2px] flex items-center justify-center p-4">
+        <div className="fixed inset-0 z-50 bg-black/45 dark:bg-black/65 backdrop-blur-sm flex items-center justify-center p-4">
           <form
             onSubmit={handleCreateSupplier}
-            className="w-full max-w-md rounded-sm bg-[#F7F5F0] dark:bg-[#17171A] border border-[#171716]/15 dark:border-white/15 shadow-2xl overflow-hidden"
+            className="w-full max-w-md rounded-sm bg-[#F7F5F0]/96 dark:bg-[#17171A]/96 backdrop-blur-xl border border-[#171716]/12 dark:border-white/15 shadow-2xl overflow-hidden"
           >
             <div className="px-5 py-3.5 border-b border-[#171716]/10 dark:border-white/10 flex items-center justify-between">
               <h3 className="font-display text-sm font-semibold text-[#171716] dark:text-[#F3F1EC]">
@@ -1686,7 +1715,7 @@ export function AdminPortalView() {
                 </div>
               </div>
             </div>
-            <div className="px-5 py-3 border-t border-[#171716]/10 dark:border-white/10 bg-[#EFECE5] dark:bg-[#131316] flex justify-end gap-2">
+            <div className="px-5 py-3 border-t border-[#171716]/10 dark:border-white/10 bg-[#171716]/[0.03] dark:bg-white/[0.03] flex justify-end gap-2">
               <button
                 type="button"
                 onClick={() => setNewSupplierOpen(false)}
@@ -1697,7 +1726,7 @@ export function AdminPortalView() {
               <button
                 type="submit"
                 disabled={supBusy}
-                className="h-8 px-4 rounded-[3px] bg-[#3B66F5] hover:bg-[#2A53DC] text-white text-xs font-semibold cursor-pointer disabled:opacity-50"
+                className={`h-8 px-4 rounded-[3px] text-xs font-semibold cursor-pointer disabled:opacity-50 ${BTN_PRIMARY}`}
               >
                 {supBusy ? 'Creating…' : 'Create Account'}
               </button>
@@ -1708,10 +1737,10 @@ export function AdminPortalView() {
 
       {/* Reset User Password Modal */}
       {resetTarget && (
-        <div className="fixed inset-0 z-50 bg-black/50 dark:bg-black/70 backdrop-blur-[2px] flex items-center justify-center p-4">
+        <div className="fixed inset-0 z-50 bg-black/45 dark:bg-black/65 backdrop-blur-sm flex items-center justify-center p-4">
           <form
             onSubmit={handleResetUserPassword}
-            className="w-full max-w-sm rounded-sm bg-[#F7F5F0] dark:bg-[#17171A] border border-[#171716]/15 dark:border-white/15 shadow-2xl overflow-hidden"
+            className="w-full max-w-sm rounded-sm bg-[#F7F5F0]/96 dark:bg-[#17171A]/96 backdrop-blur-xl border border-[#171716]/12 dark:border-white/15 shadow-2xl overflow-hidden"
           >
             <div className="px-5 py-3.5 border-b border-[#171716]/10 dark:border-white/10 flex items-center justify-between">
               <h3 className="font-display text-sm font-semibold text-[#171716] dark:text-[#F3F1EC]">
@@ -1743,7 +1772,7 @@ export function AdminPortalView() {
                 />
               </div>
             </div>
-            <div className="px-5 py-3 border-t border-[#171716]/10 dark:border-white/10 bg-[#EFECE5] dark:bg-[#131316] flex justify-end gap-2">
+            <div className="px-5 py-3 border-t border-[#171716]/10 dark:border-white/10 bg-[#171716]/[0.03] dark:bg-white/[0.03] flex justify-end gap-2">
               <button
                 type="button"
                 onClick={() => setResetTarget(null)}
@@ -1754,7 +1783,7 @@ export function AdminPortalView() {
               <button
                 type="submit"
                 disabled={resetBusy}
-                className="h-8 px-4 rounded-[3px] bg-[#3B66F5] hover:bg-[#2A53DC] text-white text-xs font-semibold cursor-pointer disabled:opacity-50"
+                className={`h-8 px-4 rounded-[3px] text-xs font-semibold cursor-pointer disabled:opacity-50 ${BTN_PRIMARY}`}
               >
                 {resetBusy ? 'Saving…' : 'Update Password'}
               </button>

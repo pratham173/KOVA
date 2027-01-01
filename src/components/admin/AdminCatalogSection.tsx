@@ -5,7 +5,10 @@ import { formatCurrency } from '../../lib/commerce';
 import type { Category, Product } from '../../types/store';
 
 const INPUT =
-  'w-full h-9 px-3 rounded-[3px] bg-white dark:bg-[#1E1E22] border border-[#171716]/15 dark:border-white/15 text-xs text-[#171716] dark:text-[#F3F1EC] placeholder:text-[#7B766C] dark:placeholder:text-[#8E8A81] focus:outline-none focus:border-[#3B66F5] dark:focus:border-[#6389FF] font-sans';
+  'w-full h-9 px-3 rounded-[3px] bg-white/85 dark:bg-white/[0.05] border border-[#171716]/15 dark:border-white/15 text-xs text-[#171716] dark:text-[#F3F1EC] placeholder:text-[#7B766C] dark:placeholder:text-[#8E8A81] focus:outline-none focus:border-[#3B66F5] transition-colors font-sans';
+
+const BTN_PRIMARY =
+  'bg-[#171716] dark:bg-[#F3F1EC] text-[#FAF9F6] dark:text-[#141413] hover:bg-[#3B66F5] dark:hover:bg-[#3B66F5] dark:hover:text-white transition-colors';
 
 interface AdminCatalogSectionProps {
   mode: 'products' | 'categories';
@@ -193,10 +196,10 @@ export function AdminCatalogSection({
   if (mode === 'categories') {
     return (
       <div className="grid grid-cols-1 lg:grid-cols-[1fr_340px] gap-5">
-        <div className="rounded-sm bg-[#F7F5F0] dark:bg-[#17171A] border border-[#171716]/10 dark:border-white/10 overflow-x-auto">
+        <div className="rounded-sm glass-surface overflow-x-auto">
           <table className="w-full text-left border-collapse text-xs">
             <thead>
-              <tr className="border-b border-[#171716]/10 dark:border-white/10 bg-[#EFECE5] dark:bg-[#131316] text-[10px] font-mono uppercase tracking-wider text-[#6B675E] dark:text-[#9A968E]">
+              <tr className="border-b border-[#171716]/10 dark:border-white/10 bg-[#171716]/[0.035] dark:bg-white/[0.035] text-[10px] font-mono uppercase tracking-wider text-[#6B675E] dark:text-[#9A968E]">
                 <th className="py-2.5 px-4 font-medium">Order</th>
                 <th className="py-2.5 px-3 font-medium">Name / Slug</th>
                 <th className="py-2.5 px-3 font-medium text-right">Products</th>
@@ -250,7 +253,7 @@ export function AdminCatalogSection({
 
         <form
           onSubmit={saveCategory}
-          className="rounded-sm bg-[#F7F5F0] dark:bg-[#17171A] border border-[#171716]/10 dark:border-white/10 p-5 space-y-4 h-fit"
+          className="rounded-sm glass-surface p-5 space-y-4 h-fit"
         >
           <div className="flex items-center justify-between">
             <h3 className="text-xs font-display font-semibold tracking-tight text-[#171716] dark:text-[#F3F1EC]">
@@ -284,7 +287,7 @@ export function AdminCatalogSection({
               rows={3}
               value={catForm.description}
               onChange={(e) => setCatForm((c) => ({ ...c, description: e.target.value }))}
-              className="w-full px-3 py-2 rounded-[3px] bg-white dark:bg-[#1E1E22] border border-[#171716]/15 dark:border-white/15 text-xs text-[#171716] dark:text-[#F3F1EC] focus:outline-none focus:border-[#3B66F5] dark:focus:border-[#6389FF]"
+              className="w-full px-3 py-2 rounded-[3px] bg-white/85 dark:bg-white/[0.05] border border-[#171716]/15 dark:border-white/15 text-xs text-[#171716] dark:text-[#F3F1EC] focus:outline-none focus:border-[#3B66F5] transition-colors"
             />
           </div>
           <div>
@@ -302,7 +305,7 @@ export function AdminCatalogSection({
           <button
             type="submit"
             disabled={savingCat}
-            className="w-full h-9 rounded-[3px] bg-[#3B66F5] hover:bg-[#2A53DC] text-white text-xs font-semibold cursor-pointer disabled:opacity-50"
+            className={`w-full h-9 rounded-[3px] text-xs font-semibold cursor-pointer disabled:opacity-50 ${BTN_PRIMARY}`}
           >
             {savingCat ? 'Saving…' : catForm.id ? 'Update Category' : 'Create Category'}
           </button>
@@ -320,17 +323,17 @@ export function AdminCatalogSection({
         <button
           type="button"
           onClick={openNewProduct}
-          className="h-8 px-3 rounded-[3px] bg-[#3B66F5] hover:bg-[#2A53DC] text-white text-xs font-semibold inline-flex items-center gap-1.5 cursor-pointer"
+          className={`h-8 px-3 rounded-[3px] text-xs font-semibold inline-flex items-center gap-1.5 cursor-pointer ${BTN_PRIMARY}`}
         >
           <Plus className="w-3.5 h-3.5" />
           <span>New Product</span>
         </button>
       </div>
 
-      <div className="rounded-sm bg-[#F7F5F0] dark:bg-[#17171A] border border-[#171716]/10 dark:border-white/10 overflow-x-auto">
+      <div className="rounded-sm glass-surface overflow-x-auto">
         <table className="w-full text-left border-collapse text-xs">
           <thead>
-            <tr className="border-b border-[#171716]/10 dark:border-white/10 bg-[#EFECE5] dark:bg-[#131316] text-[10px] font-mono uppercase tracking-wider text-[#6B675E] dark:text-[#9A968E]">
+            <tr className="border-b border-[#171716]/10 dark:border-white/10 bg-[#171716]/[0.035] dark:bg-white/[0.035] text-[10px] font-mono uppercase tracking-wider text-[#6B675E] dark:text-[#9A968E]">
               <th className="py-2.5 px-4 font-medium">Product / SKU</th>
               <th className="py-2.5 px-3 font-medium">Category</th>
               <th className="py-2.5 px-3 font-medium text-right">Price</th>
@@ -403,10 +406,10 @@ export function AdminCatalogSection({
       </div>
 
       {prodModalOpen && (
-        <div className="fixed inset-0 z-50 bg-black/50 dark:bg-black/70 backdrop-blur-[2px] flex items-center justify-center p-4">
+        <div className="fixed inset-0 z-50 bg-black/45 dark:bg-black/65 backdrop-blur-sm flex items-center justify-center p-4">
           <form
             onSubmit={saveProduct}
-            className="w-full max-w-xl max-h-[90vh] flex flex-col rounded-sm bg-[#F7F5F0] dark:bg-[#17171A] border border-[#171716]/15 dark:border-white/15 shadow-2xl overflow-hidden"
+            className="w-full max-w-xl max-h-[90vh] flex flex-col rounded-sm bg-[#F7F5F0]/96 dark:bg-[#17171A]/96 backdrop-blur-xl border border-[#171716]/12 dark:border-white/15 shadow-2xl overflow-hidden"
           >
             <div className="px-5 py-3.5 border-b border-[#171716]/10 dark:border-white/10 flex items-center justify-between">
               <h3 className="font-display text-sm font-semibold text-[#171716] dark:text-[#F3F1EC]">
@@ -511,7 +514,7 @@ export function AdminCatalogSection({
                   required
                   value={prodForm.description}
                   onChange={(e) => setProdForm((f) => ({ ...f, description: e.target.value }))}
-                  className="w-full px-3 py-2 rounded-[3px] bg-white dark:bg-[#1E1E22] border border-[#171716]/15 dark:border-white/15 text-xs text-[#171716] dark:text-[#F3F1EC] focus:outline-none focus:border-[#3B66F5] dark:focus:border-[#6389FF]"
+                  className="w-full px-3 py-2 rounded-[3px] bg-white/85 dark:bg-white/[0.05] border border-[#171716]/15 dark:border-white/15 text-xs text-[#171716] dark:text-[#F3F1EC] focus:outline-none focus:border-[#3B66F5] transition-colors"
                 />
               </div>
               <div>
@@ -565,7 +568,7 @@ export function AdminCatalogSection({
                 </label>
               </div>
             </div>
-            <div className="px-5 py-3 border-t border-[#171716]/10 dark:border-white/10 bg-[#EFECE5] dark:bg-[#131316] flex justify-end gap-2">
+            <div className="px-5 py-3 border-t border-[#171716]/10 dark:border-white/10 bg-[#171716]/[0.03] dark:bg-white/[0.03] flex justify-end gap-2">
               <button
                 type="button"
                 onClick={() => setProdModalOpen(false)}
@@ -576,7 +579,7 @@ export function AdminCatalogSection({
               <button
                 type="submit"
                 disabled={savingProd}
-                className="h-8 px-4 rounded-[3px] bg-[#3B66F5] hover:bg-[#2A53DC] text-white text-xs font-semibold cursor-pointer disabled:opacity-50"
+                className={`h-8 px-4 rounded-[3px] text-xs font-semibold cursor-pointer disabled:opacity-50 ${BTN_PRIMARY}`}
               >
                 {savingProd ? 'Saving…' : 'Save SKU'}
               </button>
