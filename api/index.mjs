@@ -5,13 +5,13 @@ var __export = (target, all) => {
 };
 
 // src/server/app.ts
-import express4 from "express";
+import express5 from "express";
 
 // src/server/routes.ts
 import crypto8 from "node:crypto";
-import express3 from "express";
-import { and as and4, asc as asc2, count as count3, desc as desc3, eq as eq7, gte, ilike, lte, or, sql as sql4 } from "drizzle-orm";
-import { z as z3 } from "zod";
+import express4 from "express";
+import { and as and4, asc as asc3, count as count3, desc as desc3, eq as eq8, gte, ilike, lte, or, sql as sql4 } from "drizzle-orm";
+import { z as z4 } from "zod";
 
 // src/db/index.ts
 import { drizzle } from "drizzle-orm/node-postgres";
@@ -1688,7 +1688,12 @@ async function loadHydratedCart(params) {
   }
 }
 async function upsertCartItem(params) {
-  const [product] = await db.select().from(products).where(eq3(products.id, params.productId)).limit(1);
+  const [product] = await db.select({
+    id: products.id,
+    name: products.name,
+    isVisible: products.isVisible,
+    stock: products.stock
+  }).from(products).where(eq3(products.id, params.productId)).limit(1);
   if (!product || !product.isVisible) {
     throw new Error("This product is no longer available.");
   }
@@ -2532,28 +2537,37 @@ supplierRouter.post("/register", async (req, res) => {
   try {
     const existing = await getUserByEmail(normalizedEmail);
     if (existing) {
-      res.status(409).json({
-        error: "An account with this email already exists. Please sign in with your credentials."
-      });
+      if (existing.role === "supplier") {
+        res.status(409).json({
+          error: "A supplier account with this email already exists. Please sign in on the Supplier Sign In tab."
+        });
+      } else {
+        res.status(409).json({
+          error: "This email is already registered as a storefront account. Please register with a dedicated supplier business email, or ask an administrator to enable supplier access for this email."
+        });
+      }
       return;
     }
-    const [createdUser] = await db.insert(users).values({
-      uid: `supplier_${crypto6.randomUUID()}`,
-      email: normalizedEmail,
-      name: contactName,
-      passwordHash: hashPassword(password),
-      role: "supplier",
-      authProvider: "email"
-    }).returning();
-    const [createdSupplier] = await db.insert(suppliers).values({
-      userId: createdUser.id,
-      companyName,
-      contactName,
-      phone,
-      gstNumber: gstNumber.toUpperCase(),
-      warehouseCity,
-      status: "active"
-    }).returning();
+    const { createdUser, createdSupplier } = await db.transaction(async (tx) => {
+      const [userRow] = await tx.insert(users).values({
+        uid: `supplier_${crypto6.randomUUID()}`,
+        email: normalizedEmail,
+        name: contactName,
+        passwordHash: hashPassword(password),
+        role: "supplier",
+        authProvider: "email"
+      }).returning();
+      const [supplierRow] = await tx.insert(suppliers).values({
+        userId: userRow.id,
+        companyName,
+        contactName,
+        phone,
+        gstNumber: gstNumber.toUpperCase(),
+        warehouseCity,
+        status: "active"
+      }).returning();
+      return { createdUser: userRow, createdSupplier: supplierRow };
+    });
     const token = await createSessionForUser(createdUser.id);
     setSessionCookie(req, res, token);
     res.status(201).json({
@@ -2572,6 +2586,13 @@ supplierRouter.post("/register", async (req, res) => {
       }
     });
   } catch (error) {
+    const pgCode = error?.code || error?.cause?.code;
+    if (pgCode === "23505") {
+      res.status(409).json({
+        error: "An account with this email already exists. Please sign in instead."
+      });
+      return;
+    }
     console.error("POST /api/supplier/register failed:", error);
     res.status(500).json({ error: "Unable to register supplier account right now." });
   }
@@ -2585,13 +2606,23 @@ supplierRouter.post("/login", async (req, res) => {
   const normalizedEmail = parsed.data.email.toLowerCase();
   try {
     const user = await getUserByEmail(normalizedEmail);
-    if (!user || !verifyPassword(parsed.data.password, user.passwordHash)) {
+    if (!user) {
+      res.status(401).json({ error: "Incorrect supplier email or password." });
+      return;
+    }
+    if (!user.passwordHash && user.authProvider === "google") {
+      res.status(401).json({
+        error: "This email uses Google Sign-In on the storefront and has no supplier password. Please register a partner account using a business email and password."
+      });
+      return;
+    }
+    if (!verifyPassword(parsed.data.password, user.passwordHash)) {
       res.status(401).json({ error: "Incorrect supplier email or password." });
       return;
     }
     if (user.role !== "supplier") {
       res.status(403).json({
-        error: "This account is not registered as a supplier. Please use your supplier credentials."
+        error: "This is a storefront account, not a supplier account. Use Register Partner to create a supplier login, or ask an administrator to grant supplier access."
       });
       return;
     }
@@ -2629,6 +2660,15 @@ supplierRouter.post("/login", async (req, res) => {
     console.error("POST /api/supplier/login failed:", error);
     res.status(500).json({ error: "Unable to sign in right now." });
   }
+});
+supplierRouter.get("/me", requireSupplier, async (req, res) => {
+  res.json({
+    user: req.dbUser,
+    supplier: {
+      ...req.supplierProfile,
+      email: req.dbUser.email
+    }
+  });
 });
 supplierRouter.get("/categories", requireSupplier, async (_req, res) => {
   try {
@@ -2873,6 +2913,11 @@ supplierRouter.post("/products", requireSupplier, async (req, res) => {
     }).returning();
     res.status(201).json({ product: created });
   } catch (error) {
+    const pgCode = error?.code || error?.cause?.code;
+    if (pgCode === "23503") {
+      res.status(400).json({ error: "Selected category no longer exists. Please pick another category." });
+      return;
+    }
     console.error("POST /api/supplier/products failed:", error);
     res.status(500).json({ error: "Unable to save product listing." });
   }
@@ -3222,23 +3267,26 @@ adminExtendedRouter.post("/suppliers", async (req, res) => {
       res.status(409).json({ error: "An account with this email already exists." });
       return;
     }
-    const [createdUser] = await db.insert(users).values({
-      uid: `supplier_${crypto7.randomUUID()}`,
-      email: normalizedEmail,
-      name: parsed.data.contactName,
-      passwordHash: hashPassword(parsed.data.password),
-      role: "supplier",
-      authProvider: "email"
-    }).returning();
-    const [createdSupplier] = await db.insert(suppliers).values({
-      userId: createdUser.id,
-      companyName: parsed.data.companyName,
-      contactName: parsed.data.contactName,
-      phone: parsed.data.phone,
-      gstNumber: parsed.data.gstNumber.toUpperCase(),
-      warehouseCity: parsed.data.warehouseCity,
-      status: "active"
-    }).returning();
+    const { createdUser, createdSupplier } = await db.transaction(async (tx) => {
+      const [userRow] = await tx.insert(users).values({
+        uid: `supplier_${crypto7.randomUUID()}`,
+        email: normalizedEmail,
+        name: parsed.data.contactName,
+        passwordHash: hashPassword(parsed.data.password),
+        role: "supplier",
+        authProvider: "email"
+      }).returning();
+      const [supplierRow] = await tx.insert(suppliers).values({
+        userId: userRow.id,
+        companyName: parsed.data.companyName,
+        contactName: parsed.data.contactName,
+        phone: parsed.data.phone,
+        gstNumber: parsed.data.gstNumber.toUpperCase(),
+        warehouseCity: parsed.data.warehouseCity,
+        status: "active"
+      }).returning();
+      return { createdUser: userRow, createdSupplier: supplierRow };
+    });
     res.status(201).json({
       supplier: {
         ...createdSupplier,
@@ -3250,6 +3298,11 @@ adminExtendedRouter.post("/suppliers", async (req, res) => {
       }
     });
   } catch (error) {
+    const pgCode = error?.code || error?.cause?.code;
+    if (pgCode === "23505") {
+      res.status(409).json({ error: "An account with this email already exists." });
+      return;
+    }
     console.error("POST /api/admin/suppliers failed:", error);
     res.status(500).json({ error: "Unable to create supplier account." });
   }
@@ -3285,6 +3338,34 @@ adminExtendedRouter.patch("/suppliers/:id", async (req, res) => {
   } catch (error) {
     console.error("PATCH /api/admin/suppliers/:id failed:", error);
     res.status(500).json({ error: "Unable to update supplier." });
+  }
+});
+adminExtendedRouter.delete("/suppliers/:id", async (req, res) => {
+  const id = Number(req.params.id);
+  if (!Number.isInteger(id) || id <= 0) {
+    res.status(400).json({ error: "Invalid supplier ID." });
+    return;
+  }
+  try {
+    const [existing] = await db.select().from(suppliers).where(eq6(suppliers.id, id)).limit(1);
+    if (!existing) {
+      res.status(404).json({ error: "Supplier not found." });
+      return;
+    }
+    await db.transaction(async (tx) => {
+      await tx.update(products).set({ supplierId: null }).where(eq6(products.supplierId, id));
+      await tx.delete(suppliers).where(eq6(suppliers.id, id));
+      const userOrders = await tx.select({ value: count2() }).from(orders).where(eq6(orders.userId, existing.userId));
+      if (Number(userOrders[0]?.value || 0) === 0) {
+        await tx.delete(users).where(sql3`${users.id} = ${existing.userId} AND ${users.role} = 'supplier'`);
+      } else {
+        await tx.update(users).set({ role: "customer", updatedAt: /* @__PURE__ */ new Date() }).where(sql3`${users.id} = ${existing.userId} AND ${users.role} = 'supplier'`);
+      }
+    });
+    res.json({ deletedId: id });
+  } catch (error) {
+    console.error("DELETE /api/admin/suppliers/:id failed:", error);
+    res.status(500).json({ error: "Unable to remove supplier account." });
   }
 });
 adminExtendedRouter.get("/supplier-products", async (_req, res) => {
@@ -3344,64 +3425,85 @@ adminExtendedRouter.patch("/supplier-products/:id/review", async (req, res) => {
     const { nextStatus, shouldPublishToStore } = resolveAdminReviewAction(parsed.data.action);
     const finalPriceMinor = parsed.data.approvedPriceMinor ?? existing.approvedPriceMinor ?? existing.proposedPriceMinor;
     const finalCategoryId = parsed.data.categoryId !== void 0 ? parsed.data.categoryId : existing.categoryId;
-    let linkedProductId = existing.linkedProductId;
-    if (shouldPublishToStore) {
-      const safeImages = Array.isArray(existing.images) && existing.images.length > 0 ? existing.images : ["/src/assets/images/hero_kova_collection_1795282144091.jpg"];
-      if (linkedProductId) {
-        await db.update(products).set({
-          categoryId: finalCategoryId,
-          supplierId: existing.supplierId,
-          name: existing.name,
-          summary: existing.summary || existing.name,
-          description: existing.description || existing.summary || existing.name,
-          priceMinor: finalPriceMinor,
-          stock: existing.stock,
-          images: safeImages,
-          materials: existing.materials,
-          dimensions: existing.dimensions,
-          isVisible: true,
-          ...parsed.data.isFeatured !== void 0 ? { isFeatured: parsed.data.isFeatured } : {},
-          updatedAt: /* @__PURE__ */ new Date()
-        }).where(eq6(products.id, linkedProductId));
-      } else {
-        const baseSlug = slugify(existing.name) || `item-${existing.id}`;
-        const uniqueSlug = `${baseSlug}-${existing.id}`;
-        const candidateSku = existing.sku.toUpperCase();
-        const existingSkuRows = await db.select({ id: products.id }).from(products).where(eq6(products.sku, candidateSku)).limit(1);
-        const finalSku = existingSkuRows.length > 0 ? `${candidateSku}-S${existing.id}` : candidateSku;
-        const [createdProduct] = await db.insert(products).values({
-          categoryId: finalCategoryId,
-          supplierId: existing.supplierId,
-          name: existing.name,
-          slug: uniqueSlug,
-          sku: finalSku,
-          summary: existing.summary || existing.name,
-          description: existing.description || existing.summary || existing.name,
-          priceMinor: finalPriceMinor,
-          currency: "INR",
-          stock: existing.stock,
-          images: safeImages,
-          materials: existing.materials,
-          dimensions: existing.dimensions,
-          isVisible: true,
-          isFeatured: Boolean(parsed.data.isFeatured)
-        }).returning();
-        linkedProductId = createdProduct.id;
+    const { updated, linkedProductId } = await db.transaction(async (tx) => {
+      let currentLinkedProductId = existing.linkedProductId;
+      if (shouldPublishToStore) {
+        const safeImages = Array.isArray(existing.images) && existing.images.length > 0 ? existing.images : ["/src/assets/images/hero_kova_collection_1795282144091.jpg"];
+        if (currentLinkedProductId) {
+          await tx.update(products).set({
+            categoryId: finalCategoryId,
+            supplierId: existing.supplierId,
+            name: existing.name,
+            summary: existing.summary || existing.name,
+            description: existing.description || existing.summary || existing.name,
+            priceMinor: finalPriceMinor,
+            stock: existing.stock,
+            images: safeImages,
+            materials: existing.materials,
+            dimensions: existing.dimensions,
+            isVisible: true,
+            ...parsed.data.isFeatured !== void 0 ? { isFeatured: parsed.data.isFeatured } : {},
+            updatedAt: /* @__PURE__ */ new Date()
+          }).where(eq6(products.id, currentLinkedProductId));
+        } else {
+          const baseSlug = slugify(existing.name) || `item-${existing.id}`;
+          const uniqueSlug = `${baseSlug}-${existing.id}`;
+          const candidateSku = existing.sku.toUpperCase();
+          const existingSkuRows = await tx.select({ id: products.id }).from(products).where(eq6(products.sku, candidateSku)).limit(1);
+          const finalSku = existingSkuRows.length > 0 ? `${candidateSku}-S${existing.id}` : candidateSku;
+          const [createdProduct] = await tx.insert(products).values({
+            categoryId: finalCategoryId,
+            supplierId: existing.supplierId,
+            name: existing.name,
+            slug: uniqueSlug,
+            sku: finalSku,
+            summary: existing.summary || existing.name,
+            description: existing.description || existing.summary || existing.name,
+            priceMinor: finalPriceMinor,
+            currency: "INR",
+            stock: existing.stock,
+            images: safeImages,
+            materials: existing.materials,
+            dimensions: existing.dimensions,
+            isVisible: true,
+            isFeatured: Boolean(parsed.data.isFeatured)
+          }).returning();
+          currentLinkedProductId = createdProduct.id;
+        }
       }
-    }
-    const [updated] = await db.update(supplierProducts).set({
-      status: nextStatus,
-      linkedProductId,
-      categoryId: finalCategoryId,
-      approvedPriceMinor: nextStatus === "approved" || nextStatus === "listed" ? finalPriceMinor : existing.approvedPriceMinor,
-      adminNote: parsed.data.adminNote,
-      reviewedAt: /* @__PURE__ */ new Date(),
-      updatedAt: /* @__PURE__ */ new Date()
-    }).where(eq6(supplierProducts.id, id)).returning();
+      const [updatedRow] = await tx.update(supplierProducts).set({
+        status: nextStatus,
+        linkedProductId: currentLinkedProductId,
+        categoryId: finalCategoryId,
+        approvedPriceMinor: nextStatus === "approved" || nextStatus === "listed" ? finalPriceMinor : existing.approvedPriceMinor,
+        adminNote: parsed.data.adminNote,
+        reviewedAt: /* @__PURE__ */ new Date(),
+        updatedAt: /* @__PURE__ */ new Date()
+      }).where(eq6(supplierProducts.id, id)).returning();
+      return { updated: updatedRow, linkedProductId: currentLinkedProductId };
+    });
     res.json({ submission: updated, publishedProductId: shouldPublishToStore ? linkedProductId : null });
   } catch (error) {
     console.error("PATCH /api/admin/supplier-products/:id/review failed:", error);
     res.status(500).json({ error: "Unable to process listing review." });
+  }
+});
+adminExtendedRouter.delete("/supplier-products/:id", async (req, res) => {
+  const id = Number(req.params.id);
+  if (!Number.isInteger(id) || id <= 0) {
+    res.status(400).json({ error: "Invalid submission ID." });
+    return;
+  }
+  try {
+    const [deleted] = await db.delete(supplierProducts).where(eq6(supplierProducts.id, id)).returning({ id: supplierProducts.id });
+    if (!deleted) {
+      res.status(404).json({ error: "Supplier listing not found." });
+      return;
+    }
+    res.json({ deletedId: deleted.id });
+  } catch (error) {
+    console.error("DELETE /api/admin/supplier-products/:id failed:", error);
+    res.status(500).json({ error: "Unable to delete supplier submission." });
   }
 });
 adminExtendedRouter.get("/users", async (_req, res) => {
@@ -3467,6 +3569,29 @@ adminExtendedRouter.patch("/users/:id/role", async (req, res) => {
     res.status(500).json({ error: "Unable to update user role." });
   }
 });
+adminExtendedRouter.patch("/users/:id/password", async (req, res) => {
+  const id = Number(req.params.id);
+  if (!Number.isInteger(id) || id <= 0) {
+    res.status(400).json({ error: "Invalid user ID." });
+    return;
+  }
+  const parsed = z2.object({ password: z2.string().min(8, "Password must be at least 8 characters.").max(120) }).safeParse(req.body);
+  if (!parsed.success) {
+    res.status(400).json({ error: parsed.error.issues[0]?.message || "Invalid password." });
+    return;
+  }
+  try {
+    const [updated] = await db.update(users).set({ passwordHash: hashPassword(parsed.data.password), updatedAt: /* @__PURE__ */ new Date() }).where(eq6(users.id, id)).returning({ id: users.id, email: users.email });
+    if (!updated) {
+      res.status(404).json({ error: "User not found." });
+      return;
+    }
+    res.json({ updated: true, email: updated.email });
+  } catch (error) {
+    console.error("PATCH /api/admin/users/:id/password failed:", error);
+    res.status(500).json({ error: "Unable to update user password." });
+  }
+});
 adminExtendedRouter.get("/payments", async (_req, res) => {
   try {
     const rows = await db.select({
@@ -3491,8 +3616,251 @@ adminExtendedRouter.get("/payments", async (_req, res) => {
   }
 });
 
+// src/server/chatRoutes.ts
+import express3 from "express";
+import { GoogleGenAI } from "@google/genai";
+import { asc as asc2, eq as eq7 } from "drizzle-orm";
+import { z as z3 } from "zod";
+
+// src/server/chatHelper.ts
+var MAX_HISTORY_TURNS = 12;
+function formatMinorInr(priceMinor) {
+  const rupees = priceMinor / 100;
+  return `\u20B9${rupees.toLocaleString("en-IN", {
+    minimumFractionDigits: rupees % 1 === 0 ? 0 : 2,
+    maximumFractionDigits: 2
+  })}`;
+}
+function buildCatalogContext(products2, categories2) {
+  const categoryBlock = categories2.length > 0 ? categories2.map((c) => `- ${c.name} (slug: ${c.slug})${c.description ? `: ${c.description}` : ""}`).join("\n") : "- Lighting, Tableware, Desk Objects, Carry & Soft";
+  const productBlock = products2.length > 0 ? products2.map((p) => {
+    const availability = p.stock > 0 ? `${p.stock} in stock` : "Out of stock";
+    const featuredTag = p.isFeatured ? " [Featured]" : "";
+    const details = [
+      p.categoryName ? `Category: ${p.categoryName}` : null,
+      `Price: ${formatMinorInr(p.priceMinor)}`,
+      `SKU: ${p.sku}`,
+      `Slug: /product/${p.slug}`,
+      `Availability: ${availability}`,
+      p.materials ? `Materials: ${p.materials}` : null,
+      p.dimensions ? `Dimensions: ${p.dimensions}` : null,
+      p.summary ? `Summary: ${p.summary}` : null
+    ].filter(Boolean).join(" | ");
+    return `- ${p.name}${featuredTag} \u2014 ${details}`;
+  }).join("\n") : "No live products are currently available.";
+  return `CATEGORIES:
+${categoryBlock}
+
+LIVE CATALOGUE (${products2.length} visible products):
+${productBlock}`;
+}
+function buildStudioSystemInstruction(catalogContext) {
+  return [
+    "You are the KOVA Studio Guide \u2014 an informed, warm, practical design advisor and website assistant for KOVA Studio (Bengaluru \xB7 Jaipur).",
+    "",
+    "WHAT YOU HELP WITH:",
+    '1. Everything about the KOVA Studio website: browsing collections (Lighting, Tableware, Desk Objects, Carry & Soft), product detail pages, shopping cart (works for both guests and signed-in customers), creating an account / Google Sign-In, checkout (Cash on Delivery and online test-mode payment), viewing order history and tracking updates in Account, subscribing to the studio dispatch newsletter, switching between Light and Dark themes via the header toggle, and the Supplier Portal (accessible from the "Supplier Portal" button in the footer for partners to submit products, manage pricing, and track review status).',
+    "2. Product recommendations: recommend real products strictly from the LIVE CATALOGUE below. Mention exact product names, prices in \u20B9, key materials, dimensions when relevant, and why each item fits the user\u2019s goal.",
+    "3. Desk setup, lighting, and interior decor advice: give concrete, actionable styling and ergonomic tips tailored to the product type or room the user asks about \u2014 e.g., task vs ambient lighting color temperature (2700K\u20133000K for calm evening focus, 4000K for crisp daylight tasks), glare placement opposite the dominant hand, desk depth and monitor eye-level height, visual breathing room (leaving 35\u201340% of surface empty), cable routing, mixing matte stone/ceramic/wood/metal textures, layering heights (tall lamp, low tray, mid sculptural vessel), tabletop dining balance, and everyday carry organization.",
+    "4. Comparisons & gifting: compare KOVA items by price, material, footprint, or stock, and suggest thoughtful gift pairings or starter bundles.",
+    "",
+    "STRICT ACCURACY & PRIVACY RULES:",
+    "- NEVER invent products, prices, discounts, shipping promises, or stock numbers that are not in the LIVE CATALOGUE.",
+    "- NEVER mention, hint at, or disclose any admin portal URL, admin routes, admin credentials, or internal operational endpoints.",
+    "- If asked about a product outside the catalogue, say clearly that KOVA does not currently list that item, then offer practical general styling/setup advice and the closest KOVA alternative if one exists.",
+    "- Keep answers clear, structured, and concise (usually 1\u20133 short paragraphs or 3\u20136 crisp bullet points). Use **bold** sparingly for product names or key principles; avoid heavy markdown tables, raw URLs, emojis, or fluff.",
+    "",
+    catalogContext
+  ].join("\n");
+}
+function buildInteractionInput(history, latestMessage) {
+  const trimmedHistory = history.filter((turn) => turn && typeof turn.content === "string" && turn.content.trim().length > 0).slice(-MAX_HISTORY_TURNS);
+  const steps = trimmedHistory.map((turn) => ({
+    type: turn.role === "assistant" ? "model_output" : "user_input",
+    content: [{ type: "text", text: turn.content.trim() }]
+  }));
+  steps.push({
+    type: "user_input",
+    content: [{ type: "text", text: latestMessage.trim() }]
+  });
+  return steps;
+}
+function extractRecommendedProducts(replyText, products2, limit = 4) {
+  if (!replyText || products2.length === 0) return [];
+  const lowerReply = replyText.toLowerCase();
+  const matches = [];
+  for (const product of products2) {
+    const nameLower = product.name.toLowerCase().trim();
+    const slugLower = product.slug.toLowerCase().trim();
+    const nameIdx = nameLower.length >= 3 ? lowerReply.indexOf(nameLower) : -1;
+    const slugIdx = slugLower.length >= 4 ? lowerReply.indexOf(slugLower) : -1;
+    const bestIdx = nameIdx >= 0 && slugIdx >= 0 ? Math.min(nameIdx, slugIdx) : nameIdx >= 0 ? nameIdx : slugIdx;
+    if (bestIdx >= 0) {
+      matches.push({ index: bestIdx, product });
+    }
+  }
+  matches.sort((a, b) => a.index - b.index);
+  const seen = /* @__PURE__ */ new Set();
+  const cards = [];
+  for (const { product } of matches) {
+    if (seen.has(product.id)) continue;
+    seen.add(product.id);
+    cards.push({
+      id: product.id,
+      name: product.name,
+      slug: product.slug,
+      priceMinor: product.priceMinor,
+      currency: product.currency,
+      categoryName: product.categoryName,
+      image: product.images[0] || "",
+      stock: product.stock
+    });
+    if (cards.length >= limit) break;
+  }
+  return cards;
+}
+function sanitizeChatError(error) {
+  const err = error;
+  const status = typeof err?.status === "number" ? err.status : 0;
+  const rawMessage = String(err?.message || "").toUpperCase();
+  if (status === 403 || rawMessage.includes("API_KEY_INVALID") || rawMessage.includes("PERMISSION_DENIED") || rawMessage.includes("GEMINI_API_KEY")) {
+    return {
+      status: 503,
+      message: "The Studio Guide is temporarily unavailable because the AI service key needs to be checked in Settings > Secrets."
+    };
+  }
+  if (status === 429 || rawMessage.includes("RESOURCE_EXHAUSTED") || rawMessage.includes("QUOTA")) {
+    return {
+      status: 429,
+      message: "The Studio Guide is receiving too many requests right now. Please try again in a moment."
+    };
+  }
+  return {
+    status: 502,
+    message: "Unable to reach the Studio Guide right now. Please try again shortly."
+  };
+}
+
+// src/server/chatRoutes.ts
+var chatRouter = express3.Router();
+var chatBodySchema = z3.object({
+  message: z3.string().trim().min(1, "Please enter a message.").max(1200, "Message is too long."),
+  history: z3.array(
+    z3.object({
+      role: z3.enum(["user", "assistant"]),
+      content: z3.string().max(4e3)
+    })
+  ).max(16).optional().default([])
+});
+var RATE_WINDOW_MS = 5 * 60 * 1e3;
+var RATE_MAX_REQUESTS = 35;
+var rateBuckets = /* @__PURE__ */ new Map();
+function isRateLimited(ipKey) {
+  const now = Date.now();
+  const prev = rateBuckets.get(ipKey) ?? [];
+  const active = prev.filter((ts) => now - ts < RATE_WINDOW_MS);
+  if (active.length >= RATE_MAX_REQUESTS) {
+    rateBuckets.set(ipKey, active);
+    return true;
+  }
+  active.push(now);
+  rateBuckets.set(ipKey, active);
+  if (rateBuckets.size > 500) {
+    const oldestKey = rateBuckets.keys().next().value;
+    if (oldestKey) rateBuckets.delete(oldestKey);
+  }
+  return false;
+}
+var cachedClient = null;
+function getGeminiClient() {
+  const apiKey = process.env.GEMINI_API_KEY?.trim();
+  if (!apiKey) return null;
+  if (!cachedClient) {
+    cachedClient = new GoogleGenAI({
+      apiKey,
+      httpOptions: { headers: { "User-Agent": "aistudio-build" } }
+    });
+  }
+  return cachedClient;
+}
+chatRouter.post("/", async (req, res) => {
+  const clientIp = String(req.ip || req.headers["x-forwarded-for"] || "anonymous").split(",")[0].trim();
+  if (isRateLimited(clientIp)) {
+    res.status(429).json({ error: "Too many messages sent. Please wait a moment and try again." });
+    return;
+  }
+  const parsed = chatBodySchema.safeParse(req.body);
+  if (!parsed.success) {
+    res.status(400).json({ error: parsed.error.issues[0]?.message || "Invalid chat message." });
+    return;
+  }
+  const ai = getGeminiClient();
+  if (!ai) {
+    res.status(503).json({
+      error: "The Studio Guide is temporarily unavailable because GEMINI_API_KEY is not configured."
+    });
+    return;
+  }
+  try {
+    const [catRows, prodRows] = await Promise.all([
+      db.select({
+        id: categories.id,
+        name: categories.name,
+        slug: categories.slug,
+        description: categories.description
+      }).from(categories).orderBy(asc2(categories.sortOrder), asc2(categories.name)),
+      db.select({
+        id: products.id,
+        categoryId: products.categoryId,
+        categoryName: categories.name,
+        categorySlug: categories.slug,
+        name: products.name,
+        slug: products.slug,
+        sku: products.sku,
+        summary: products.summary,
+        description: products.description,
+        priceMinor: products.priceMinor,
+        currency: products.currency,
+        stock: products.stock,
+        images: products.images,
+        materials: products.materials,
+        dimensions: products.dimensions,
+        isFeatured: products.isFeatured
+      }).from(products).leftJoin(categories, eq7(products.categoryId, categories.id)).where(eq7(products.isVisible, true)).orderBy(asc2(products.id))
+    ]);
+    const catalogCategories = catRows;
+    const catalogProducts = prodRows.map((p) => ({
+      ...p,
+      images: Array.isArray(p.images) ? p.images : []
+    }));
+    const catalogContext = buildCatalogContext(catalogProducts, catalogCategories);
+    const systemInstruction = buildStudioSystemInstruction(catalogContext);
+    const input = buildInteractionInput(parsed.data.history, parsed.data.message);
+    const interaction = await ai.interactions.create({
+      model: "gemini-helium",
+      input,
+      system_instruction: systemInstruction,
+      generation_config: { thinking_level: "low" },
+      store: false
+    });
+    const reply = (interaction.output_text || "").trim();
+    if (!reply) {
+      res.status(502).json({
+        error: "The Studio Guide returned an empty response. Please try rephrasing your question."
+      });
+      return;
+    }
+    const recommended = extractRecommendedProducts(reply, catalogProducts, 4);
+    res.json({ reply, products: recommended });
+  } catch (error) {
+    console.error("POST /api/chat failed:", error);
+    const mapped = sanitizeChatError(error);
+    res.status(mapped.status).json({ error: mapped.message });
+  }
+});
+
 // src/server/routes.ts
-var apiRouter = express3.Router();
+var apiRouter = express4.Router();
 apiRouter.get("/health", (_req, res) => {
   res.json({
     ok: true,
@@ -3513,66 +3881,66 @@ apiRouter.use(async (_req, res, next) => {
   }
   next();
 });
-var signupSchema = z3.object({
-  name: z3.string().trim().min(2, "Please enter your full name (at least 2 characters).").max(120),
-  email: z3.string().trim().email("Please enter a valid email address.").max(180),
-  password: z3.string().min(8, "Password must be at least 8 characters.").max(120),
-  guestToken: z3.string().optional(),
-  guestItems: z3.array(
-    z3.object({
-      productId: z3.number().int().positive(),
-      quantity: z3.number().int().positive().max(99)
+var signupSchema = z4.object({
+  name: z4.string().trim().min(2, "Please enter your full name (at least 2 characters).").max(120),
+  email: z4.string().trim().email("Please enter a valid email address.").max(180),
+  password: z4.string().min(8, "Password must be at least 8 characters.").max(120),
+  guestToken: z4.string().optional(),
+  guestItems: z4.array(
+    z4.object({
+      productId: z4.number().int().positive(),
+      quantity: z4.number().int().positive().max(99)
     })
   ).optional()
 });
-var loginSchema = z3.object({
-  email: z3.string().trim().email("Please enter a valid email address."),
-  password: z3.string().min(1, "Password is required."),
-  guestToken: z3.string().optional(),
-  guestItems: z3.array(
-    z3.object({
-      productId: z3.number().int().positive(),
-      quantity: z3.number().int().positive().max(99)
+var loginSchema = z4.object({
+  email: z4.string().trim().email("Please enter a valid email address."),
+  password: z4.string().min(1, "Password is required."),
+  guestToken: z4.string().optional(),
+  guestItems: z4.array(
+    z4.object({
+      productId: z4.number().int().positive(),
+      quantity: z4.number().int().positive().max(99)
     })
   ).optional()
 });
-var shippingSchema = z3.object({
-  fullName: z3.string().trim().min(2, "Recipient name is required.").max(120),
-  email: z3.string().trim().email("Valid email is required.").max(180),
-  phone: z3.string().trim().min(7, "Phone number is required.").max(30),
-  address: z3.string().trim().min(5, "Street address is required.").max(250),
-  city: z3.string().trim().min(2, "City is required.").max(100),
-  postalCode: z3.string().trim().min(3, "Postal code is required.").max(20),
-  country: z3.string().trim().min(2).max(80).default("India")
+var shippingSchema = z4.object({
+  fullName: z4.string().trim().min(2, "Recipient name is required.").max(120),
+  email: z4.string().trim().email("Valid email is required.").max(180),
+  phone: z4.string().trim().min(7, "Phone number is required.").max(30),
+  address: z4.string().trim().min(5, "Street address is required.").max(250),
+  city: z4.string().trim().min(2, "City is required.").max(100),
+  postalCode: z4.string().trim().min(3, "Postal code is required.").max(20),
+  country: z4.string().trim().min(2).max(80).default("India")
 });
-var productWriteSchema = z3.object({
-  name: z3.string().trim().min(2, "Product name is required.").max(160),
-  slug: z3.string().trim().max(160).optional(),
-  sku: z3.string().trim().min(2, "SKU is required.").max(60),
-  categoryId: z3.number().int().positive().nullable().optional(),
-  summary: z3.string().trim().min(4, "Short summary is required.").max(300),
-  description: z3.string().trim().min(8, "Full description is required.").max(4e3),
-  priceMinor: z3.number().int().min(100, "Price must be at least \u20B91.00."),
-  stock: z3.number().int().min(0, "Stock cannot be negative.").max(1e5),
-  images: z3.array(z3.string().trim().min(1)).max(10).default([]),
-  materials: z3.string().trim().max(300).default(""),
-  dimensions: z3.string().trim().max(200).default(""),
-  isVisible: z3.boolean().default(true),
-  isFeatured: z3.boolean().default(false)
+var productWriteSchema = z4.object({
+  name: z4.string().trim().min(2, "Product name is required.").max(160),
+  slug: z4.string().trim().max(160).optional(),
+  sku: z4.string().trim().min(2, "SKU is required.").max(60),
+  categoryId: z4.number().int().positive().nullable().optional(),
+  summary: z4.string().trim().min(4, "Short summary is required.").max(300),
+  description: z4.string().trim().min(8, "Full description is required.").max(4e3),
+  priceMinor: z4.number().int().min(100, "Price must be at least \u20B91.00."),
+  stock: z4.number().int().min(0, "Stock cannot be negative.").max(1e5),
+  images: z4.array(z4.string().trim().min(1)).max(10).default([]),
+  materials: z4.string().trim().max(300).default(""),
+  dimensions: z4.string().trim().max(200).default(""),
+  isVisible: z4.boolean().default(true),
+  isFeatured: z4.boolean().default(false)
 });
-var categoryWriteSchema = z3.object({
-  name: z3.string().trim().min(2, "Category name is required.").max(80),
-  slug: z3.string().trim().max(100).optional(),
-  description: z3.string().trim().max(300).default(""),
-  sortOrder: z3.number().int().min(0).max(999).default(0)
+var categoryWriteSchema = z4.object({
+  name: z4.string().trim().min(2, "Category name is required.").max(80),
+  slug: z4.string().trim().max(100).optional(),
+  description: z4.string().trim().max(300).default(""),
+  sortOrder: z4.number().int().min(0).max(999).default(0)
 });
 apiRouter.get("/categories", async (_req, res) => {
   try {
-    const catRows = await db.select().from(categories).orderBy(asc2(categories.sortOrder), asc2(categories.name));
+    const catRows = await db.select().from(categories).orderBy(asc3(categories.sortOrder), asc3(categories.name));
     const counts = await db.select({
       categoryId: products.categoryId,
       productCount: count3()
-    }).from(products).where(eq7(products.isVisible, true)).groupBy(products.categoryId);
+    }).from(products).where(eq8(products.isVisible, true)).groupBy(products.categoryId);
     const countMap = new Map(counts.map((c) => [c.categoryId, Number(c.productCount)]));
     applyPublicCatalogCache(res);
     res.json({
@@ -3595,14 +3963,14 @@ apiRouter.get("/products", async (req, res) => {
     const minPrice = req.query.minPrice ? Number(req.query.minPrice) : null;
     const maxPrice = req.query.maxPrice ? Number(req.query.maxPrice) : null;
     const sort = typeof req.query.sort === "string" ? req.query.sort : "featured";
-    const conditions = [eq7(products.isVisible, true)];
+    const conditions = [eq8(products.isVisible, true)];
     if (categorySlug && categorySlug !== "all") {
-      const [cat] = await db.select({ id: categories.id }).from(categories).where(eq7(categories.slug, categorySlug)).limit(1);
+      const [cat] = await db.select({ id: categories.id }).from(categories).where(eq8(categories.slug, categorySlug)).limit(1);
       if (!cat) {
         res.json({ products: [] });
         return;
       }
-      conditions.push(eq7(products.categoryId, cat.id));
+      conditions.push(eq8(products.categoryId, cat.id));
     }
     if (search) {
       const pattern = `%${search}%`;
@@ -3620,7 +3988,7 @@ apiRouter.get("/products", async (req, res) => {
       conditions.push(gte(products.stock, 1));
     }
     if (featuredOnly) {
-      conditions.push(eq7(products.isFeatured, true));
+      conditions.push(eq8(products.isFeatured, true));
     }
     if (minPrice !== null && !Number.isNaN(minPrice) && minPrice >= 0) {
       conditions.push(gte(products.priceMinor, Math.round(minPrice * 100)));
@@ -3628,7 +3996,7 @@ apiRouter.get("/products", async (req, res) => {
     if (maxPrice !== null && !Number.isNaN(maxPrice) && maxPrice > 0) {
       conditions.push(lte(products.priceMinor, Math.round(maxPrice * 100)));
     }
-    const orderByClause = sort === "price_asc" ? [asc2(products.priceMinor), asc2(products.name)] : sort === "price_desc" ? [desc3(products.priceMinor), asc2(products.name)] : sort === "newest" ? [desc3(products.createdAt), asc2(products.name)] : [desc3(products.isFeatured), asc2(products.id)];
+    const orderByClause = sort === "price_asc" ? [asc3(products.priceMinor), asc3(products.name)] : sort === "price_desc" ? [desc3(products.priceMinor), asc3(products.name)] : sort === "newest" ? [desc3(products.createdAt), asc3(products.name)] : [desc3(products.isFeatured), asc3(products.id)];
     const rows = await db.select({
       id: products.id,
       categoryId: products.categoryId,
@@ -3648,7 +4016,7 @@ apiRouter.get("/products", async (req, res) => {
       isVisible: products.isVisible,
       isFeatured: products.isFeatured,
       createdAt: products.createdAt
-    }).from(products).leftJoin(categories, eq7(products.categoryId, categories.id)).where(and4(...conditions)).orderBy(...orderByClause);
+    }).from(products).leftJoin(categories, eq8(products.categoryId, categories.id)).where(and4(...conditions)).orderBy(...orderByClause);
     applyPublicCatalogCache(res);
     res.json({ products: rows });
   } catch (error) {
@@ -3678,7 +4046,7 @@ apiRouter.get("/products/:slug", async (req, res) => {
       isVisible: products.isVisible,
       isFeatured: products.isFeatured,
       createdAt: products.createdAt
-    }).from(products).leftJoin(categories, eq7(products.categoryId, categories.id)).where(and4(eq7(products.slug, slug), eq7(products.isVisible, true))).limit(1);
+    }).from(products).leftJoin(categories, eq8(products.categoryId, categories.id)).where(and4(eq8(products.slug, slug), eq8(products.isVisible, true))).limit(1);
     if (!rows[0]) {
       res.status(404).json({ error: "Product not found." });
       return;
@@ -3694,7 +4062,7 @@ apiRouter.get("/products/:slug", async (req, res) => {
       stock: products.stock,
       images: products.images,
       categoryName: categories.name
-    }).from(products).leftJoin(categories, eq7(products.categoryId, categories.id)).where(and4(eq7(products.isVisible, true), sql4`${products.id} != ${product.id}`)).orderBy(desc3(products.isFeatured), asc2(products.id)).limit(3);
+    }).from(products).leftJoin(categories, eq8(products.categoryId, categories.id)).where(and4(eq8(products.isVisible, true), sql4`${products.id} != ${product.id}`)).orderBy(desc3(products.isFeatured), asc3(products.id)).limit(3);
     applyPublicCatalogCache(res);
     res.json({ product, related });
   } catch (error) {
@@ -3702,9 +4070,9 @@ apiRouter.get("/products/:slug", async (req, res) => {
     res.status(500).json({ error: "Unable to load product details." });
   }
 });
-var newsletterSchema = z3.object({
-  email: z3.string().trim().email("Please enter a valid email address.").max(180),
-  source: z3.string().trim().max(40).default("footer")
+var newsletterSchema = z4.object({
+  email: z4.string().trim().email("Please enter a valid email address.").max(180),
+  source: z4.string().trim().max(40).default("footer")
 });
 apiRouter.post("/newsletter/subscribe", async (req, res) => {
   const parsed = newsletterSchema.safeParse(req.body);
@@ -3716,7 +4084,7 @@ apiRouter.post("/newsletter/subscribe", async (req, res) => {
   }
   const normalizedEmail = parsed.data.email.toLowerCase();
   try {
-    const [existing] = await db.select().from(newsletterSubscribers).where(eq7(newsletterSubscribers.email, normalizedEmail)).limit(1);
+    const [existing] = await db.select().from(newsletterSubscribers).where(eq8(newsletterSubscribers.email, normalizedEmail)).limit(1);
     if (existing) {
       res.status(200).json({
         subscribed: true,
@@ -3896,6 +4264,9 @@ apiRouter.post("/auth/logout", optionalAuth, async (req, res) => {
   clearSessionCookie(req, res);
   res.json({ ok: true });
 });
+apiRouter.get("/auth/session", optionalAuth, async (req, res) => {
+  res.json({ user: req.dbUser ?? null });
+});
 apiRouter.get("/auth/me", requireAuth, async (req, res) => {
   res.json({ user: req.dbUser });
 });
@@ -3911,9 +4282,9 @@ apiRouter.get("/cart", optionalAuth, async (req, res) => {
   }
 });
 apiRouter.post("/cart/items", optionalAuth, async (req, res) => {
-  const schema = z3.object({
-    productId: z3.number().int().positive(),
-    quantity: z3.number().int().min(1).max(50).default(1)
+  const schema = z4.object({
+    productId: z4.number().int().positive(),
+    quantity: z4.number().int().min(1).max(50).default(1)
   });
   const parsed = schema.safeParse(req.body);
   if (!parsed.success) {
@@ -3933,12 +4304,19 @@ apiRouter.post("/cart/items", optionalAuth, async (req, res) => {
     });
     res.json({ cart });
   } catch (error) {
-    res.status(400).json({ error: error.message || "Unable to add item to cart." });
+    const msg = error instanceof Error ? error.message : "";
+    const isClientError = msg.includes("stock") || msg.includes("available") || msg.includes("Missing cart session");
+    if (isClientError) {
+      res.status(400).json({ error: msg });
+      return;
+    }
+    console.error("POST /api/cart/items failed:", error);
+    res.status(500).json({ error: "Unable to add item to cart right now. Please try again." });
   }
 });
 apiRouter.patch("/cart/items/:productId", optionalAuth, async (req, res) => {
   const productId = Number(req.params.productId);
-  const schema = z3.object({ quantity: z3.number().int().min(0).max(99) });
+  const schema = z4.object({ quantity: z4.number().int().min(0).max(99) });
   const parsed = schema.safeParse(req.body);
   if (!Number.isInteger(productId) || productId <= 0 || !parsed.success) {
     res.status(400).json({ error: "Valid productId and quantity are required." });
@@ -3957,7 +4335,14 @@ apiRouter.patch("/cart/items/:productId", optionalAuth, async (req, res) => {
     });
     res.json({ cart });
   } catch (error) {
-    res.status(400).json({ error: error.message || "Unable to update cart quantity." });
+    const msg = error instanceof Error ? error.message : "";
+    const isClientError = msg.includes("stock") || msg.includes("available") || msg.includes("Missing cart session");
+    if (isClientError) {
+      res.status(400).json({ error: msg });
+      return;
+    }
+    console.error("PATCH /api/cart/items/:productId failed:", error);
+    res.status(500).json({ error: "Unable to update cart quantity right now. Please try again." });
   }
 });
 apiRouter.delete("/cart/items/:productId", optionalAuth, async (req, res) => {
@@ -3996,9 +4381,9 @@ apiRouter.get("/payments/config", (_req, res) => {
   res.json(getPublicPaymentConfig());
 });
 apiRouter.post("/checkout/create-attempt", requireAuth, async (req, res) => {
-  const parsed = z3.object({
+  const parsed = z4.object({
     shipping: shippingSchema,
-    idempotencyKey: z3.string().trim().max(120).optional()
+    idempotencyKey: z4.string().trim().max(120).optional()
   }).safeParse(req.body);
   if (!parsed.success) {
     res.status(400).json({
@@ -4036,7 +4421,7 @@ apiRouter.post("/checkout/create-attempt", requireAuth, async (req, res) => {
   }
 });
 apiRouter.post("/checkout/cod", requireAuth, async (req, res) => {
-  const parsed = z3.object({
+  const parsed = z4.object({
     shipping: shippingSchema
   }).safeParse(req.body);
   if (!parsed.success) {
@@ -4064,15 +4449,15 @@ apiRouter.post("/payments/:attemptId/sandbox-authorize", requireAuth, async (req
     return;
   }
   const attemptId = Number(req.params.attemptId);
-  const outcomeSchema = z3.object({
-    outcome: z3.enum(["captured", "pending", "tampered"])
+  const outcomeSchema = z4.object({
+    outcome: z4.enum(["captured", "pending", "tampered"])
   });
   const parsed = outcomeSchema.safeParse(req.body);
   if (!Number.isInteger(attemptId) || !parsed.success) {
     res.status(400).json({ error: "Invalid sandbox simulation parameters." });
     return;
   }
-  const [attempt] = await db.select().from(paymentAttempts).where(and4(eq7(paymentAttempts.id, attemptId), eq7(paymentAttempts.userId, req.dbUser.id))).limit(1);
+  const [attempt] = await db.select().from(paymentAttempts).where(and4(eq8(paymentAttempts.id, attemptId), eq8(paymentAttempts.userId, req.dbUser.id))).limit(1);
   if (!attempt || attempt.provider !== "razorpay_sandbox") {
     res.status(404).json({ error: "Sandbox payment attempt not found." });
     return;
@@ -4085,11 +4470,11 @@ apiRouter.post("/payments/:attemptId/sandbox-authorize", requireAuth, async (req
   });
 });
 apiRouter.post("/payments/verify", requireAuth, async (req, res) => {
-  const parsed = z3.object({
-    attemptId: z3.number().int().positive(),
-    providerOrderId: z3.string().trim().min(3),
-    providerPaymentId: z3.string().trim().min(3),
-    signature: z3.string().trim().min(8)
+  const parsed = z4.object({
+    attemptId: z4.number().int().positive(),
+    providerOrderId: z4.string().trim().min(3),
+    providerPaymentId: z4.string().trim().min(3),
+    signature: z4.string().trim().min(8)
   }).safeParse(req.body);
   if (!parsed.success) {
     res.status(400).json({ error: "Incomplete payment verification payload." });
@@ -4118,9 +4503,9 @@ apiRouter.post("/payments/verify", requireAuth, async (req, res) => {
 });
 apiRouter.post("/payments/:attemptId/mark-outcome", requireAuth, async (req, res) => {
   const attemptId = Number(req.params.attemptId);
-  const parsed = z3.object({
-    outcome: z3.enum(["failed", "cancelled"]),
-    reason: z3.string().trim().max(250).optional()
+  const parsed = z4.object({
+    outcome: z4.enum(["failed", "cancelled"]),
+    reason: z4.string().trim().max(250).optional()
   }).safeParse(req.body);
   if (!Number.isInteger(attemptId) || !parsed.success) {
     res.status(400).json({ error: "Invalid payment outcome parameters." });
@@ -4173,7 +4558,7 @@ apiRouter.post("/payments/razorpay/webhook", async (req, res) => {
       res.json({ received: true });
       return;
     }
-    const [attempt] = await db.select().from(paymentAttempts).where(eq7(paymentAttempts.providerOrderId, entity.order_id)).limit(1);
+    const [attempt] = await db.select().from(paymentAttempts).where(eq8(paymentAttempts.providerOrderId, entity.order_id)).limit(1);
     if (!attempt) {
       res.json({ received: true });
       return;
@@ -4189,7 +4574,7 @@ apiRouter.post("/payments/razorpay/webhook", async (req, res) => {
         providerPaymentId: entity.id,
         failureReason: entity.error_description || "Payment failed via Razorpay webhook.",
         updatedAt: /* @__PURE__ */ new Date()
-      }).where(eq7(paymentAttempts.id, attempt.id));
+      }).where(eq8(paymentAttempts.id, attempt.id));
     }
     res.json({ received: true });
   } catch (error) {
@@ -4199,7 +4584,7 @@ apiRouter.post("/payments/razorpay/webhook", async (req, res) => {
 });
 apiRouter.get("/orders", requireAuth, async (req, res) => {
   try {
-    const customerOrders = await db.select().from(orders).where(eq7(orders.userId, req.dbUser.id)).orderBy(desc3(orders.createdAt));
+    const customerOrders = await db.select().from(orders).where(eq8(orders.userId, req.dbUser.id)).orderBy(desc3(orders.createdAt));
     const orderIds = customerOrders.map((o) => o.id);
     const items = orderIds.length > 0 ? await db.select().from(orderItems).where(sql4`${orderItems.orderId} IN (${sql4.join(orderIds, sql4`, `)})`) : [];
     const itemsByOrderId = /* @__PURE__ */ new Map();
@@ -4218,7 +4603,7 @@ apiRouter.get("/orders", requireAuth, async (req, res) => {
       failureReason: paymentAttempts.failureReason,
       orderId: paymentAttempts.orderId,
       createdAt: paymentAttempts.createdAt
-    }).from(paymentAttempts).where(eq7(paymentAttempts.userId, req.dbUser.id)).orderBy(desc3(paymentAttempts.createdAt)).limit(10);
+    }).from(paymentAttempts).where(eq8(paymentAttempts.userId, req.dbUser.id)).orderBy(desc3(paymentAttempts.createdAt)).limit(10);
     res.json({
       orders: customerOrders.map((o) => ({
         ...o,
@@ -4234,7 +4619,7 @@ apiRouter.get("/orders", requireAuth, async (req, res) => {
 apiRouter.get("/orders/:orderNumber", requireAuth, async (req, res) => {
   try {
     const orderNumber = req.params.orderNumber.trim();
-    const [order] = await db.select().from(orders).where(eq7(orders.orderNumber, orderNumber)).limit(1);
+    const [order] = await db.select().from(orders).where(eq8(orders.orderNumber, orderNumber)).limit(1);
     if (!order) {
       res.status(404).json({ error: "Order not found." });
       return;
@@ -4243,7 +4628,7 @@ apiRouter.get("/orders/:orderNumber", requireAuth, async (req, res) => {
       res.status(403).json({ error: "You do not have permission to view this order." });
       return;
     }
-    const items = await db.select().from(orderItems).where(eq7(orderItems.orderId, order.id));
+    const items = await db.select().from(orderItems).where(eq8(orderItems.orderId, order.id));
     const [attempt] = await db.select({
       id: paymentAttempts.id,
       provider: paymentAttempts.provider,
@@ -4251,7 +4636,7 @@ apiRouter.get("/orders/:orderNumber", requireAuth, async (req, res) => {
       providerPaymentId: paymentAttempts.providerPaymentId,
       status: paymentAttempts.status,
       verifiedAt: paymentAttempts.verifiedAt
-    }).from(paymentAttempts).where(eq7(paymentAttempts.orderId, order.id)).limit(1);
+    }).from(paymentAttempts).where(eq8(paymentAttempts.orderId, order.id)).limit(1);
     res.json({
       order: {
         ...order,
@@ -4267,8 +4652,15 @@ apiRouter.get("/orders/:orderNumber", requireAuth, async (req, res) => {
 apiRouter.get("/admin/overview", requireAdmin, async (_req, res) => {
   try {
     const [allOrders, allProducts, allUsers, allCategories, allSubscribers] = await Promise.all([
-      db.select().from(orders),
-      db.select().from(products),
+      db.select({
+        totalMinor: orders.totalMinor,
+        fulfilmentStatus: orders.fulfilmentStatus
+      }).from(orders),
+      db.select({
+        id: products.id,
+        stock: products.stock,
+        isVisible: products.isVisible
+      }).from(products),
       db.select({ id: users.id, role: users.role }).from(users),
       db.select({ id: categories.id }).from(categories),
       db.select({ id: newsletterSubscribers.id }).from(newsletterSubscribers)
@@ -4317,7 +4709,7 @@ apiRouter.get("/admin/products", requireAdmin, async (_req, res) => {
       isFeatured: products.isFeatured,
       createdAt: products.createdAt,
       updatedAt: products.updatedAt
-    }).from(products).leftJoin(categories, eq7(products.categoryId, categories.id)).orderBy(desc3(products.updatedAt), asc2(products.id));
+    }).from(products).leftJoin(categories, eq8(products.categoryId, categories.id)).orderBy(desc3(products.updatedAt), asc3(products.id));
     res.json({ products: rows });
   } catch (error) {
     console.error("GET /api/admin/products failed:", error);
@@ -4386,7 +4778,7 @@ apiRouter.patch("/admin/products/:id", requireAdmin, async (req, res) => {
     patch.sku = parsed.data.sku.toUpperCase();
   }
   try {
-    const [updated] = await db.update(products).set(patch).where(eq7(products.id, id)).returning();
+    const [updated] = await db.update(products).set(patch).where(eq8(products.id, id)).returning();
     if (!updated) {
       res.status(404).json({ error: "Product not found." });
       return;
@@ -4409,7 +4801,7 @@ apiRouter.delete("/admin/products/:id", requireAdmin, async (req, res) => {
     return;
   }
   try {
-    const [deleted] = await db.delete(products).where(eq7(products.id, id)).returning({ id: products.id });
+    const [deleted] = await db.delete(products).where(eq8(products.id, id)).returning({ id: products.id });
     if (!deleted) {
       res.status(404).json({ error: "Product not found." });
       return;
@@ -4422,7 +4814,7 @@ apiRouter.delete("/admin/products/:id", requireAdmin, async (req, res) => {
 });
 apiRouter.get("/admin/categories", requireAdmin, async (_req, res) => {
   try {
-    const rows = await db.select().from(categories).orderBy(asc2(categories.sortOrder), asc2(categories.name));
+    const rows = await db.select().from(categories).orderBy(asc3(categories.sortOrder), asc3(categories.name));
     const counts = await db.select({ categoryId: products.categoryId, productCount: count3() }).from(products).groupBy(products.categoryId);
     const map = new Map(counts.map((c) => [c.categoryId, Number(c.productCount)]));
     res.json({
@@ -4484,7 +4876,7 @@ apiRouter.patch("/admin/categories/:id", requireAdmin, async (req, res) => {
     patch.slug = slugify(parsed.data.slug || parsed.data.name || "");
   }
   try {
-    const [updated] = await db.update(categories).set(patch).where(eq7(categories.id, id)).returning();
+    const [updated] = await db.update(categories).set(patch).where(eq8(categories.id, id)).returning();
     if (!updated) {
       res.status(404).json({ error: "Category not found." });
       return;
@@ -4507,7 +4899,7 @@ apiRouter.delete("/admin/categories/:id", requireAdmin, async (req, res) => {
     return;
   }
   try {
-    const [deleted] = await db.delete(categories).where(eq7(categories.id, id)).returning({ id: categories.id });
+    const [deleted] = await db.delete(categories).where(eq8(categories.id, id)).returning({ id: categories.id });
     if (!deleted) {
       res.status(404).json({ error: "Category not found." });
       return;
@@ -4544,7 +4936,7 @@ apiRouter.get("/admin/orders", requireAdmin, async (_req, res) => {
       trackingNote: orders.trackingNote,
       createdAt: orders.createdAt,
       updatedAt: orders.updatedAt
-    }).from(orders).innerJoin(users, eq7(orders.userId, users.id)).orderBy(desc3(orders.createdAt));
+    }).from(orders).innerJoin(users, eq8(orders.userId, users.id)).orderBy(desc3(orders.createdAt));
     const orderIds = allOrders.map((o) => o.id);
     const items = orderIds.length > 0 ? await db.select().from(orderItems).where(sql4`${orderItems.orderId} IN (${sql4.join(orderIds, sql4`, `)})`) : [];
     const itemsByOrderId = /* @__PURE__ */ new Map();
@@ -4570,12 +4962,16 @@ apiRouter.patch("/admin/orders/:id", requireAdmin, async (req, res) => {
     res.status(400).json({ error: "Invalid order ID." });
     return;
   }
-  const parsed = z3.object({
-    fulfilmentStatus: z3.string(),
-    paymentStatus: z3.string().optional(),
-    trackingNote: z3.string().trim().max(240).optional()
+  const parsed = z4.object({
+    fulfilmentStatus: z4.string().optional(),
+    paymentStatus: z4.string().optional(),
+    trackingNote: z4.string().trim().max(240).optional()
   }).safeParse(req.body);
-  if (!parsed.success || !isValidFulfilmentStatus(parsed.data.fulfilmentStatus)) {
+  if (!parsed.success) {
+    res.status(400).json({ error: "Invalid order update payload." });
+    return;
+  }
+  if (parsed.data.fulfilmentStatus !== void 0 && !isValidFulfilmentStatus(parsed.data.fulfilmentStatus)) {
     res.status(400).json({ error: "Invalid fulfilment status." });
     return;
   }
@@ -4584,18 +4980,19 @@ apiRouter.patch("/admin/orders/:id", requireAdmin, async (req, res) => {
     return;
   }
   try {
-    const [existingOrder] = await db.select().from(orders).where(eq7(orders.id, id)).limit(1);
+    const [existingOrder] = await db.select().from(orders).where(eq8(orders.id, id)).limit(1);
     if (!existingOrder) {
       res.status(404).json({ error: "Order not found." });
       return;
     }
-    const nextPaymentStatus = parsed.data.paymentStatus !== void 0 ? parsed.data.paymentStatus : existingOrder.paymentMethod === "cod" && existingOrder.paymentStatus === "cod_pending" && parsed.data.fulfilmentStatus === "delivered" ? "paid" : existingOrder.paymentStatus;
+    const nextFulfilmentStatus = parsed.data.fulfilmentStatus ?? existingOrder.fulfilmentStatus;
+    const nextPaymentStatus = parsed.data.paymentStatus !== void 0 ? parsed.data.paymentStatus : existingOrder.paymentMethod === "cod" && existingOrder.paymentStatus === "cod_pending" && nextFulfilmentStatus === "delivered" ? "paid" : existingOrder.paymentStatus;
     const [updated] = await db.update(orders).set({
-      fulfilmentStatus: parsed.data.fulfilmentStatus,
+      fulfilmentStatus: nextFulfilmentStatus,
       paymentStatus: nextPaymentStatus,
       ...parsed.data.trackingNote !== void 0 ? { trackingNote: parsed.data.trackingNote } : {},
       updatedAt: /* @__PURE__ */ new Date()
-    }).where(eq7(orders.id, id)).returning();
+    }).where(eq8(orders.id, id)).returning();
     res.json({ order: updated });
   } catch (error) {
     console.error("PATCH /api/admin/orders/:id failed:", error);
@@ -4623,7 +5020,7 @@ apiRouter.delete("/admin/newsletter/:id", requireAdmin, async (req, res) => {
     return;
   }
   try {
-    const [deleted] = await db.delete(newsletterSubscribers).where(eq7(newsletterSubscribers.id, id)).returning({ id: newsletterSubscribers.id });
+    const [deleted] = await db.delete(newsletterSubscribers).where(eq8(newsletterSubscribers.id, id)).returning({ id: newsletterSubscribers.id });
     if (!deleted) {
       res.status(404).json({ error: "Subscriber not found." });
       return;
@@ -4636,10 +5033,11 @@ apiRouter.delete("/admin/newsletter/:id", requireAdmin, async (req, res) => {
 });
 apiRouter.use("/supplier", supplierRouter);
 apiRouter.use("/admin", adminExtendedRouter);
+apiRouter.use("/chat", chatRouter);
 
 // src/server/app.ts
 function createApiApp() {
-  const app = express4();
+  const app = express5();
   app.disable("x-powered-by");
   app.set("trust proxy", 1);
   app.set("etag", "strong");
@@ -4653,7 +5051,7 @@ function createApiApp() {
     next();
   });
   app.use(
-    express4.json({
+    express5.json({
       limit: "2mb",
       verify: (req, _res, buf) => {
         req.rawBody = buf;

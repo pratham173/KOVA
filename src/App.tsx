@@ -31,6 +31,9 @@ const SupplierPortalView = lazy(() =>
 const AdminPortalView = lazy(() =>
   import('./components/AdminPortalView').then((m) => ({ default: m.AdminPortalView }))
 );
+const StudioChatbot = lazy(() =>
+  import('./components/StudioChatbot').then((m) => ({ default: m.StudioChatbot }))
+);
 
 const PAGE_EASE: [number, number, number, number] = [0.16, 1, 0.3, 1];
 
@@ -110,6 +113,12 @@ function AppRouter() {
         </motion.div>
       </AnimatePresence>
 
+      {!isStandaloneShell && (
+        <Suspense fallback={null}>
+          <StudioChatbot />
+        </Suspense>
+      )}
+
       <AnimatePresence>
         {toast && (
           <motion.div
@@ -121,7 +130,9 @@ function AppRouter() {
             animate={{ opacity: 1, y: 0, scale: 1 }}
             exit={{ opacity: 0, y: 10, scale: 0.98 }}
             transition={{ duration: 0.22, ease: PAGE_EASE }}
-            className={`fixed bottom-5 right-5 z-50 max-w-md pl-3.5 pr-2.5 py-2.5 rounded-sm text-sm font-medium shadow-2xl border flex items-center gap-3 backdrop-blur-xl ${
+            className={`fixed right-4 sm:right-5 z-50 max-w-md pl-3.5 pr-2.5 py-2.5 rounded-sm text-sm font-medium shadow-2xl border flex items-center gap-3 backdrop-blur-xl ${
+              isStandaloneShell ? 'bottom-5' : 'bottom-20'
+            } ${
               toast.tone === 'error'
                 ? 'bg-[#991B1B]/95 text-white border-[#F87171]/35'
                 : 'bg-[#161618]/88 dark:bg-[#232327]/90 text-[#FAF9F6] border-white/15'

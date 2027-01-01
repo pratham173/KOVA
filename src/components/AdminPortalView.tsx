@@ -14,10 +14,12 @@ import {
   LogOut,
   Mail,
   Menu,
+  Moon,
   Package,
   Plus,
   RefreshCw,
   ShoppingBag,
+  Sun,
   Trash2,
   Users,
   X,
@@ -59,7 +61,10 @@ type AdminTab =
   | 'exports';
 
 const INPUT =
-  'w-full h-9 px-3 rounded-[2px] bg-[#0B0D12] border border-[#2A3040] text-xs text-[#F1F5F9] placeholder:text-[#64748B] focus:outline-none focus:border-[#3B82F6]';
+  'w-full h-9 px-3 rounded-[2px] bg-white dark:bg-[#0B0D12] border border-[#CBD5E1] dark:border-[#2A3040] text-xs text-[#0F172A] dark:text-[#F1F5F9] placeholder:text-[#94A3B8] dark:placeholder:text-[#64748B] focus:outline-none focus:border-[#2563EB] dark:focus:border-[#3B82F6]';
+
+const SELECT_COMPACT =
+  'h-7 px-2 rounded-[2px] bg-white dark:bg-[#0B0D12] border border-[#CBD5E1] dark:border-[#2A3040] text-[11px] font-mono text-[#0F172A] dark:text-[#E2E8F0] focus:outline-none focus:border-[#2563EB] dark:focus:border-[#3B82F6]';
 
 const NAV: { id: AdminTab; label: string; icon: React.ComponentType<{ className?: string }> }[] = [
   { id: 'overview', label: 'Overview', icon: Activity },
@@ -97,7 +102,8 @@ function triggerDownload(filename: string, content: string, mime = 'text/csv;cha
 }
 
 export function AdminPortalView() {
-  const { user, authReady, loginWithEmail, loginWithGoogle, logout, showToast } = useStore();
+  const { user, authReady, theme, toggleTheme, loginWithEmail, loginWithGoogle, logout, showToast } =
+    useStore();
 
   // Standalone login gate state
   const [loginEmail, setLoginEmail] = useState('');
@@ -440,37 +446,60 @@ export function AdminPortalView() {
     }
   };
 
+  const themeLabel = theme === 'dark' ? 'Switch to light theme' : 'Switch to dark theme';
+
   // Distinct standalone authentication gate when unauthenticated or non-admin
   if (!authReady) {
     return (
-      <div className="min-h-screen bg-[#090A0D] flex items-center justify-center">
-        <div className="w-5 h-5 border-2 border-[#3B82F6] border-t-transparent rounded-full animate-spin" />
+      <div className="min-h-screen bg-[#F4F5F7] dark:bg-[#090A0D] flex items-center justify-center transition-colors">
+        <div className="w-5 h-5 border-2 border-[#2563EB] dark:border-[#3B82F6] border-t-transparent rounded-full animate-spin" />
       </div>
     );
   }
 
   if (!user || user.role !== 'admin') {
     return (
-      <div className="min-h-screen bg-[#090A0D] text-[#F1F5F9] flex items-center justify-center p-4">
-        <div className="w-full max-w-md rounded-[3px] bg-[#11141C] border border-[#242936] p-8">
-          <div className="flex items-center gap-2.5 text-[#94A3B8] mb-6">
-            <Lock className="w-4 h-4 text-[#3B82F6]" />
+      <div className="min-h-screen relative bg-[#F4F5F7] dark:bg-[#090A0D] text-[#0F172A] dark:text-[#F1F5F9] flex items-center justify-center p-4 transition-colors">
+        <button
+          type="button"
+          onClick={toggleTheme}
+          data-testid="admin-theme-toggle"
+          aria-label={themeLabel}
+          title={theme === 'dark' ? 'Light theme' : 'Dark theme'}
+          className="fixed top-4 right-4 h-9 px-3 rounded-[2px] bg-white dark:bg-[#11141C] border border-[#CBD5E1] dark:border-[#242936] text-[#334155] dark:text-[#CBD5E1] hover:bg-[#F1F5F9] dark:hover:bg-[#191D28] inline-flex items-center gap-2 text-[11px] font-mono transition-colors cursor-pointer"
+        >
+          {theme === 'dark' ? (
+            <>
+              <Sun className="w-3.5 h-3.5" aria-hidden="true" />
+              <span>Light</span>
+            </>
+          ) : (
+            <>
+              <Moon className="w-3.5 h-3.5" aria-hidden="true" />
+              <span>Dark</span>
+            </>
+          )}
+        </button>
+
+        <div className="w-full max-w-md rounded-[3px] bg-white dark:bg-[#11141C] border border-[#E2E8F0] dark:border-[#242936] shadow-sm dark:shadow-none p-8">
+          <div className="flex items-center gap-2.5 text-[#475569] dark:text-[#94A3B8] mb-6">
+            <Lock className="w-4 h-4 text-[#2563EB] dark:text-[#3B82F6]" />
             <span className="font-mono text-[11px] uppercase tracking-[0.18em]">
               Restricted Operations Plane
             </span>
           </div>
 
-          <h1 className="font-mono text-xl font-semibold tracking-tight text-white">
+          <h1 className="font-mono text-xl font-semibold tracking-tight text-[#0F172A] dark:text-white">
             Administrator Sign In
           </h1>
-          <p className="mt-1.5 text-xs text-[#8491A3]">
+          <p className="mt-1.5 text-xs text-[#64748B] dark:text-[#8491A3]">
             Direct console access for authorized operators only.
           </p>
 
           {(loginError || (user && user.role !== 'admin')) && (
             <div
               role="alert"
-              className="mt-5 px-3 py-2.5 rounded-[2px] bg-[#450A0A]/60 border border-[#EF4444]/40 text-xs text-[#FCA5A5]"
+              className="mt-5 px-3 py-2.5 rounded-[2px] bg-[#FEF2F2] dark:bg-[#450A0A]/60 border border-[#EF4444]/40 text-xs text-[#991B1B] dark:text-[#FCA5A5]"
             >
               {loginError || 'Signed-in account does not hold administrator privileges.'}
             </div>
@@ -480,20 +509,23 @@ export function AdminPortalView() {
             type="button"
             disabled={loginBusy}
             onClick={handleAdminGoogleLogin}
-            className="mt-6 w-full h-10 rounded-[2px] bg-white text-[#0B0D12] text-xs font-semibold hover:bg-[#E2E8F0] transition-colors cursor-pointer disabled:opacity-50"
+            className="mt-6 w-full h-10 rounded-[2px] bg-[#0F172A] dark:bg-white text-white dark:text-[#0B0D12] text-xs font-semibold hover:bg-[#1E293B] dark:hover:bg-[#E2E8F0] transition-colors cursor-pointer disabled:opacity-50"
           >
             Continue with Authorized Google Account
           </button>
 
           <div className="my-5 flex items-center gap-3 text-[10px] font-mono uppercase tracking-wider text-[#64748B]">
-            <div className="flex-1 h-px bg-[#242936]" />
+            <div className="flex-1 h-px bg-[#E2E8F0] dark:bg-[#242936]" />
             <span>or credentials</span>
-            <div className="flex-1 h-px bg-[#242936]" />
+            <div className="flex-1 h-px bg-[#E2E8F0] dark:bg-[#242936]" />
           </div>
 
           <form onSubmit={handleAdminEmailLogin} noValidate className="space-y-3.5">
             <div>
-              <label htmlFor="admin-email" className="block text-[11px] font-mono text-[#94A3B8] mb-1">
+              <label
+                htmlFor="admin-email"
+                className="block text-[11px] font-mono text-[#475569] dark:text-[#94A3B8] mb-1"
+              >
                 Email
               </label>
               <input
@@ -507,7 +539,10 @@ export function AdminPortalView() {
               />
             </div>
             <div>
-              <label htmlFor="admin-password" className="block text-[11px] font-mono text-[#94A3B8] mb-1">
+              <label
+                htmlFor="admin-password"
+                className="block text-[11px] font-mono text-[#475569] dark:text-[#94A3B8] mb-1"
+              >
                 Password
               </label>
               <div className="relative">
@@ -524,7 +559,7 @@ export function AdminPortalView() {
                   type="button"
                   onClick={() => setShowPassword((prev) => !prev)}
                   aria-label={showPassword ? 'Hide password' : 'Show password'}
-                  className="absolute right-0 top-0 h-9 w-9 flex items-center justify-center text-[#64748B] hover:text-white cursor-pointer"
+                  className="absolute right-0 top-0 h-9 w-9 flex items-center justify-center text-[#64748B] hover:text-[#0F172A] dark:hover:text-white cursor-pointer"
                 >
                   {showPassword ? <EyeOff className="w-3.5 h-3.5" /> : <Eye className="w-3.5 h-3.5" />}
                 </button>
@@ -543,7 +578,7 @@ export function AdminPortalView() {
             <button
               type="button"
               onClick={() => logout(ADMIN_PORTAL_PATH)}
-              className="mt-4 w-full h-8 text-[11px] font-mono text-[#94A3B8] hover:text-white cursor-pointer"
+              className="mt-4 w-full h-8 text-[11px] font-mono text-[#64748B] dark:text-[#94A3B8] hover:text-[#0F172A] dark:hover:text-white cursor-pointer"
             >
               Sign out of {user.email}
             </button>
@@ -557,9 +592,11 @@ export function AdminPortalView() {
 
   const navContent = (
     <div className="flex flex-col h-full">
-      <div className="h-14 px-4 border-b border-[#1E2330] flex items-center justify-between shrink-0">
+      <div className="h-14 px-4 border-b border-[#E2E8F0] dark:border-[#1E2330] flex items-center justify-between shrink-0">
         <div>
-          <p className="font-mono text-xs font-bold tracking-[0.14em] text-white">CONTROL PLANE</p>
+          <p className="font-mono text-xs font-bold tracking-[0.14em] text-[#0F172A] dark:text-white">
+            CONTROL PLANE
+          </p>
           <p className="font-mono text-[10px] text-[#64748B] mt-0.5 truncate max-w-[160px]">
             {user.email}
           </p>
@@ -567,7 +604,8 @@ export function AdminPortalView() {
         <button
           type="button"
           onClick={() => setSidebarOpen(false)}
-          className="lg:hidden text-[#94A3B8] cursor-pointer"
+          className="lg:hidden text-[#64748B] dark:text-[#94A3B8] cursor-pointer"
+          aria-label="Close admin menu"
         >
           <X className="w-4 h-4" />
         </button>
@@ -594,8 +632,8 @@ export function AdminPortalView() {
               }}
               className={`w-full h-8 px-3 rounded-[2px] flex items-center justify-between text-xs transition-colors cursor-pointer ${
                 active
-                  ? 'bg-[#1E293B] text-white font-semibold'
-                  : 'text-[#8491A3] hover:bg-[#161B26] hover:text-[#E2E8F0]'
+                  ? 'bg-[#0F172A] text-white dark:bg-[#1E293B] dark:text-white font-semibold'
+                  : 'text-[#475569] dark:text-[#8491A3] hover:bg-[#F1F5F9] dark:hover:bg-[#161B26] hover:text-[#0F172A] dark:hover:text-[#E2E8F0]'
               }`}
             >
               <span className="inline-flex items-center gap-2.5">
@@ -603,18 +641,35 @@ export function AdminPortalView() {
                 <span>{item.label}</span>
               </span>
               {badge > 0 && (
-                <span className="font-mono text-[10px] tabular-nums text-[#F59E0B]">{badge}</span>
+                <span className="font-mono text-[10px] tabular-nums text-[#D97706] dark:text-[#F59E0B]">
+                  {badge}
+                </span>
               )}
             </button>
           );
         })}
       </nav>
 
-      <div className="p-3 border-t border-[#1E2330]">
+      <div className="p-3 border-t border-[#E2E8F0] dark:border-[#1E2330] space-y-1">
+        <button
+          type="button"
+          onClick={toggleTheme}
+          aria-label={themeLabel}
+          className="w-full h-8 px-2.5 rounded-[2px] flex items-center justify-between text-xs text-[#475569] dark:text-[#94A3B8] hover:text-[#0F172A] dark:hover:text-white hover:bg-[#F1F5F9] dark:hover:bg-[#161B26] cursor-pointer"
+        >
+          <span className="inline-flex items-center gap-2">
+            {theme === 'dark' ? (
+              <Sun className="w-3.5 h-3.5" aria-hidden="true" />
+            ) : (
+              <Moon className="w-3.5 h-3.5" aria-hidden="true" />
+            )}
+            <span>{theme === 'dark' ? 'Light Theme' : 'Dark Theme'}</span>
+          </span>
+        </button>
         <button
           type="button"
           onClick={() => logout(ADMIN_PORTAL_PATH)}
-          className="w-full h-8 px-2.5 rounded-[2px] flex items-center gap-2 text-xs text-[#94A3B8] hover:text-[#F87171] hover:bg-[#161B26] cursor-pointer"
+          className="w-full h-8 px-2.5 rounded-[2px] flex items-center gap-2 text-xs text-[#475569] dark:text-[#94A3B8] hover:text-[#DC2626] dark:hover:text-[#F87171] hover:bg-[#F1F5F9] dark:hover:bg-[#161B26] cursor-pointer"
         >
           <LogOut className="w-3.5 h-3.5" />
           <span>Terminate Session</span>
@@ -624,50 +679,73 @@ export function AdminPortalView() {
   );
 
   return (
-    <div className="min-h-screen flex bg-[#090A0D] text-[#E2E8F0]">
-      <aside className="hidden lg:block w-56 shrink-0 bg-[#0F1219] border-r border-[#1E2330] sticky top-0 h-screen">
+    <div className="min-h-screen flex bg-[#F4F5F7] dark:bg-[#090A0D] text-[#0F172A] dark:text-[#E2E8F0] transition-colors">
+      <aside className="hidden lg:block w-56 shrink-0 bg-white dark:bg-[#0F1219] border-r border-[#E2E8F0] dark:border-[#1E2330] sticky top-0 h-screen">
         {navContent}
       </aside>
 
       {sidebarOpen && (
         <div className="fixed inset-0 z-40 lg:hidden flex">
-          <div className="fixed inset-0 bg-black/70" onClick={() => setSidebarOpen(false)} />
-          <aside className="relative z-10 w-60 bg-[#0F1219] border-r border-[#1E2330] h-full">
+          <div className="fixed inset-0 bg-black/50 dark:bg-black/70" onClick={() => setSidebarOpen(false)} />
+          <aside className="relative z-10 w-60 bg-white dark:bg-[#0F1219] border-r border-[#E2E8F0] dark:border-[#1E2330] h-full">
             {navContent}
           </aside>
         </div>
       )}
 
       <div className="flex-1 min-w-0 flex flex-col">
-        <header className="sticky top-0 z-30 h-14 bg-[#0F1219] border-b border-[#1E2330] px-4 sm:px-6 flex items-center justify-between gap-4">
+        <header className="sticky top-0 z-30 h-14 bg-white dark:bg-[#0F1219] border-b border-[#E2E8F0] dark:border-[#1E2330] px-4 sm:px-6 flex items-center justify-between gap-4">
           <div className="flex items-center gap-3">
             <button
               type="button"
               onClick={() => setSidebarOpen(true)}
-              className="lg:hidden p-1.5 text-[#94A3B8] cursor-pointer"
+              className="lg:hidden p-1.5 text-[#475569] dark:text-[#94A3B8] cursor-pointer"
               aria-label="Open admin menu"
             >
               <Menu className="w-4 h-4" />
             </button>
-            <h1 className="font-mono text-sm font-semibold uppercase tracking-wider text-white">
+            <h1 className="font-mono text-sm font-semibold uppercase tracking-wider text-[#0F172A] dark:text-white">
               {NAV.find((n) => n.id === tab)?.label}
             </h1>
           </div>
 
-          <button
-            type="button"
-            onClick={() => loadAll()}
-            disabled={loading}
-            className="h-8 px-3 rounded-[2px] border border-[#2A3040] text-[11px] font-mono text-[#CBD5E1] inline-flex items-center gap-1.5 hover:bg-[#191D28] cursor-pointer disabled:opacity-50"
-          >
-            <RefreshCw className={`w-3 h-3 ${loading ? 'animate-spin' : ''}`} />
-            <span>Sync</span>
-          </button>
+          <div className="flex items-center gap-2 shrink-0">
+            <button
+              type="button"
+              onClick={toggleTheme}
+              data-testid="admin-theme-toggle"
+              aria-label={themeLabel}
+              title={theme === 'dark' ? 'Light theme' : 'Dark theme'}
+              className="h-8 px-2.5 rounded-[2px] border border-[#CBD5E1] dark:border-[#2A3040] text-[11px] font-mono text-[#334155] dark:text-[#CBD5E1] inline-flex items-center gap-1.5 hover:bg-[#F1F5F9] dark:hover:bg-[#191D28] transition-colors cursor-pointer"
+            >
+              {theme === 'dark' ? (
+                <>
+                  <Sun className="w-3.5 h-3.5" aria-hidden="true" />
+                  <span className="hidden sm:inline">Light</span>
+                </>
+              ) : (
+                <>
+                  <Moon className="w-3.5 h-3.5" aria-hidden="true" />
+                  <span className="hidden sm:inline">Dark</span>
+                </>
+              )}
+            </button>
+
+            <button
+              type="button"
+              onClick={() => loadAll()}
+              disabled={loading}
+              className="h-8 px-3 rounded-[2px] border border-[#CBD5E1] dark:border-[#2A3040] text-[11px] font-mono text-[#334155] dark:text-[#CBD5E1] inline-flex items-center gap-1.5 hover:bg-[#F1F5F9] dark:hover:bg-[#191D28] cursor-pointer disabled:opacity-50"
+            >
+              <RefreshCw className={`w-3 h-3 ${loading ? 'animate-spin' : ''}`} />
+              <span>Sync</span>
+            </button>
+          </div>
         </header>
 
         <main className="flex-1 p-4 sm:p-6 max-w-[1480px] w-full mx-auto space-y-6">
           {loadError && (
-            <div className="px-4 py-3 rounded-[2px] bg-[#450A0A]/50 border border-[#EF4444]/40 text-xs text-[#FCA5A5]">
+            <div className="px-4 py-3 rounded-[2px] bg-[#FEF2F2] dark:bg-[#450A0A]/50 border border-[#EF4444]/40 text-xs text-[#991B1B] dark:text-[#FCA5A5]">
               {loadError}
             </div>
           )}
@@ -689,12 +767,12 @@ export function AdminPortalView() {
                 ].map((m) => (
                   <div
                     key={m.label}
-                    className="p-4 rounded-[3px] bg-[#13161E] border border-[#242936]"
+                    className="p-4 rounded-[3px] bg-white dark:bg-[#13161E] border border-[#E2E8F0] dark:border-[#242936]"
                   >
-                    <p className="text-[10px] font-mono uppercase tracking-wider text-[#8491A3]">
+                    <p className="text-[10px] font-mono uppercase tracking-wider text-[#64748B] dark:text-[#8491A3]">
                       {m.label}
                     </p>
-                    <p className="mt-1.5 font-mono text-xl font-semibold tabular-nums text-white">
+                    <p className="mt-1.5 font-mono text-xl font-semibold tabular-nums text-[#0F172A] dark:text-white">
                       {m.val}
                     </p>
                   </div>
@@ -702,20 +780,20 @@ export function AdminPortalView() {
               </section>
 
               <div className="grid grid-cols-1 xl:grid-cols-2 gap-5">
-                <section className="rounded-[3px] bg-[#13161E] border border-[#242936] overflow-hidden">
-                  <div className="px-4 py-3 border-b border-[#242936] flex items-center justify-between">
-                    <h2 className="font-mono text-xs uppercase tracking-wider text-white">
+                <section className="rounded-[3px] bg-white dark:bg-[#13161E] border border-[#E2E8F0] dark:border-[#242936] overflow-hidden">
+                  <div className="px-4 py-3 border-b border-[#E2E8F0] dark:border-[#242936] flex items-center justify-between">
+                    <h2 className="font-mono text-xs uppercase tracking-wider text-[#0F172A] dark:text-white">
                       Supplier Submissions Waiting
                     </h2>
                     <button
                       type="button"
                       onClick={() => setTab('queue')}
-                      className="text-[11px] font-mono text-[#60A5FA] hover:underline cursor-pointer"
+                      className="text-[11px] font-mono text-[#2563EB] dark:text-[#60A5FA] hover:underline cursor-pointer"
                     >
                       Open Queue →
                     </button>
                   </div>
-                  <div className="divide-y divide-[#1E2330]">
+                  <div className="divide-y divide-[#E2E8F0] dark:divide-[#1E2330]">
                     {pendingQueue.length === 0 ? (
                       <p className="px-4 py-8 text-center text-xs text-[#64748B]">
                         No pending supplier listings awaiting review.
@@ -727,7 +805,9 @@ export function AdminPortalView() {
                           className="px-4 py-3 flex items-center justify-between gap-3 text-xs"
                         >
                           <div className="min-w-0">
-                            <p className="font-medium text-white truncate">{item.name}</p>
+                            <p className="font-medium text-[#0F172A] dark:text-white truncate">
+                              {item.name}
+                            </p>
                             <p className="font-mono text-[11px] text-[#64748B]">
                               {item.supplierCompany} · {item.sku}
                             </p>
@@ -745,7 +825,7 @@ export function AdminPortalView() {
                             <button
                               type="button"
                               onClick={() => openReviewModal(item)}
-                              className="h-7 px-2.5 rounded-[2px] bg-[#2563EB] text-white text-[11px] font-semibold cursor-pointer"
+                              className="h-7 px-2.5 rounded-[2px] bg-[#2563EB] hover:bg-[#1D4ED8] text-white text-[11px] font-semibold cursor-pointer"
                             >
                               Review
                             </button>
@@ -756,32 +836,34 @@ export function AdminPortalView() {
                   </div>
                 </section>
 
-                <section className="rounded-[3px] bg-[#13161E] border border-[#242936] overflow-hidden">
-                  <div className="px-4 py-3 border-b border-[#242936] flex items-center justify-between">
-                    <h2 className="font-mono text-xs uppercase tracking-wider text-white">
+                <section className="rounded-[3px] bg-white dark:bg-[#13161E] border border-[#E2E8F0] dark:border-[#242936] overflow-hidden">
+                  <div className="px-4 py-3 border-b border-[#E2E8F0] dark:border-[#242936] flex items-center justify-between">
+                    <h2 className="font-mono text-xs uppercase tracking-wider text-[#0F172A] dark:text-white">
                       Recent Orders
                     </h2>
                     <button
                       type="button"
                       onClick={() => setTab('orders')}
-                      className="text-[11px] font-mono text-[#60A5FA] hover:underline cursor-pointer"
+                      className="text-[11px] font-mono text-[#2563EB] dark:text-[#60A5FA] hover:underline cursor-pointer"
                     >
                       All Orders →
                     </button>
                   </div>
-                  <div className="divide-y divide-[#1E2330]">
+                  <div className="divide-y divide-[#E2E8F0] dark:divide-[#1E2330]">
                     {orders.slice(0, 6).map((ord) => (
                       <div
                         key={ord.id}
                         className="px-4 py-3 flex items-center justify-between gap-3 text-xs"
                       >
                         <div>
-                          <p className="font-mono text-white">{ord.orderNumber}</p>
+                          <p className="font-mono text-[#0F172A] dark:text-white">
+                            {ord.orderNumber}
+                          </p>
                           <p className="text-[11px] text-[#64748B]">
                             {ord.shippingName} · {ord.fulfilmentStatus}
                           </p>
                         </div>
-                        <span className="font-mono tabular-nums text-[#E2E8F0]">
+                        <span className="font-mono tabular-nums text-[#0F172A] dark:text-[#E2E8F0]">
                           {formatCurrency(ord.totalMinor)}
                         </span>
                       </div>
@@ -796,10 +878,10 @@ export function AdminPortalView() {
           )}
 
           {tab === 'queue' && (
-            <section className="rounded-[3px] bg-[#13161E] border border-[#242936] overflow-x-auto">
+            <section className="rounded-[3px] bg-white dark:bg-[#13161E] border border-[#E2E8F0] dark:border-[#242936] overflow-x-auto">
               <table className="w-full text-left border-collapse text-xs">
                 <thead>
-                  <tr className="border-b border-[#242936] bg-[#0F1219] text-[10px] font-mono uppercase tracking-wider text-[#8491A3]">
+                  <tr className="border-b border-[#E2E8F0] dark:border-[#242936] bg-[#F8FAFC] dark:bg-[#0F1219] text-[10px] font-mono uppercase tracking-wider text-[#64748B] dark:text-[#8491A3]">
                     <th className="py-2.5 px-4 font-medium">Product / SKU</th>
                     <th className="py-2.5 px-3 font-medium">Supplier</th>
                     <th className="py-2.5 px-3 font-medium">Status</th>
@@ -810,7 +892,7 @@ export function AdminPortalView() {
                     <th className="py-2.5 px-4 font-medium text-right">Action</th>
                   </tr>
                 </thead>
-                <tbody className="divide-y divide-[#1E2330]">
+                <tbody className="divide-y divide-[#E2E8F0] dark:divide-[#1E2330]">
                   {submissions.length === 0 ? (
                     <tr>
                       <td colSpan={8} className="py-12 text-center text-[#64748B]">
@@ -822,21 +904,23 @@ export function AdminPortalView() {
                       const retail = item.approvedPriceMinor ?? item.proposedPriceMinor;
                       const m = calculatePricingMetrics(item.costMinor, retail, 15);
                       return (
-                        <tr key={item.id} className="hover:bg-[#191D28]">
+                        <tr key={item.id} className="hover:bg-[#F1F5F9] dark:hover:bg-[#191D28]">
                           <td className="py-3 px-4">
-                            <p className="font-medium text-white">{item.name}</p>
+                            <p className="font-medium text-[#0F172A] dark:text-white">{item.name}</p>
                             <p className="font-mono text-[11px] text-[#64748B]">
                               {item.sku} · {item.categoryName || 'Uncategorized'}
                             </p>
                           </td>
                           <td className="py-3 px-3">
-                            <p className="text-[#E2E8F0]">{item.supplierCompany}</p>
+                            <p className="text-[#0F172A] dark:text-[#E2E8F0]">
+                              {item.supplierCompany}
+                            </p>
                             <p className="font-mono text-[10px] text-[#64748B]">
                               {item.supplierEmail}
                             </p>
                           </td>
                           <td className="py-3 px-3 whitespace-nowrap">
-                            <span className="inline-flex items-center gap-1.5 font-mono text-[11px]">
+                            <span className="inline-flex items-center gap-1.5 font-mono text-[11px] text-[#334155] dark:text-[#E2E8F0]">
                               <span
                                 className={`w-1.5 h-1.5 rounded-full ${
                                   STATUS_DOT[item.status] || 'bg-[#64748B]'
@@ -850,7 +934,7 @@ export function AdminPortalView() {
                           <td className="py-3 px-3 text-right font-mono tabular-nums">
                             {formatCurrency(item.costMinor)}
                           </td>
-                          <td className="py-3 px-3 text-right font-mono tabular-nums text-white">
+                          <td className="py-3 px-3 text-right font-mono tabular-nums text-[#0F172A] dark:text-white">
                             {formatCurrency(retail)}
                           </td>
                           <td className="py-3 px-3 text-right font-mono tabular-nums">
@@ -883,7 +967,7 @@ export function AdminPortalView() {
                                 type="button"
                                 onClick={() => deleteSubmission(item)}
                                 aria-label={`Delete ${item.sku}`}
-                                className="h-7 w-7 rounded-[2px] border border-[#2A3040] inline-flex items-center justify-center text-[#94A3B8] hover:text-[#F87171] cursor-pointer"
+                                className="h-7 w-7 rounded-[2px] border border-[#CBD5E1] dark:border-[#2A3040] inline-flex items-center justify-center text-[#64748B] dark:text-[#94A3B8] hover:text-[#DC2626] dark:hover:text-[#F87171] cursor-pointer"
                               >
                                 <Trash2 className="w-3.5 h-3.5" />
                               </button>
@@ -901,7 +985,7 @@ export function AdminPortalView() {
           {tab === 'suppliers' && (
             <div className="space-y-4">
               <div className="flex items-center justify-between">
-                <p className="text-xs font-mono text-[#94A3B8]">
+                <p className="text-xs font-mono text-[#64748B] dark:text-[#94A3B8]">
                   {suppliers.length} registered partner accounts
                 </p>
                 <button
@@ -913,10 +997,10 @@ export function AdminPortalView() {
                   <span>Create Supplier</span>
                 </button>
               </div>
-              <div className="rounded-[3px] bg-[#13161E] border border-[#242936] overflow-x-auto">
+              <div className="rounded-[3px] bg-white dark:bg-[#13161E] border border-[#E2E8F0] dark:border-[#242936] overflow-x-auto">
                 <table className="w-full text-left border-collapse text-xs">
                   <thead>
-                    <tr className="border-b border-[#242936] bg-[#0F1219] text-[10px] font-mono uppercase tracking-wider text-[#8491A3]">
+                    <tr className="border-b border-[#E2E8F0] dark:border-[#242936] bg-[#F8FAFC] dark:bg-[#0F1219] text-[10px] font-mono uppercase tracking-wider text-[#64748B] dark:text-[#8491A3]">
                       <th className="py-2.5 px-4 font-medium">Company / Contact</th>
                       <th className="py-2.5 px-3 font-medium">Email / City</th>
                       <th className="py-2.5 px-3 font-medium">Status</th>
@@ -925,7 +1009,7 @@ export function AdminPortalView() {
                       <th className="py-2.5 px-4 font-medium text-right">Control</th>
                     </tr>
                   </thead>
-                  <tbody className="divide-y divide-[#1E2330]">
+                  <tbody className="divide-y divide-[#E2E8F0] dark:divide-[#1E2330]">
                     {suppliers.length === 0 ? (
                       <tr>
                         <td colSpan={6} className="py-12 text-center text-[#64748B]">
@@ -934,13 +1018,17 @@ export function AdminPortalView() {
                       </tr>
                     ) : (
                       suppliers.map((s) => (
-                        <tr key={s.id} className="hover:bg-[#191D28]">
+                        <tr key={s.id} className="hover:bg-[#F1F5F9] dark:hover:bg-[#191D28]">
                           <td className="py-3 px-4">
-                            <p className="font-medium text-white">{s.companyName}</p>
+                            <p className="font-medium text-[#0F172A] dark:text-white">
+                              {s.companyName}
+                            </p>
                             <p className="text-[11px] text-[#64748B]">{s.contactName}</p>
                           </td>
                           <td className="py-3 px-3">
-                            <p className="font-mono text-[11px] text-[#CBD5E1]">{s.email}</p>
+                            <p className="font-mono text-[11px] text-[#334155] dark:text-[#CBD5E1]">
+                              {s.email}
+                            </p>
                             <p className="text-[11px] text-[#64748B]">
                               {s.warehouseCity || '—'} {s.gstNumber ? `· ${s.gstNumber}` : ''}
                             </p>
@@ -966,7 +1054,7 @@ export function AdminPortalView() {
                               <button
                                 type="button"
                                 onClick={() => toggleSupplierStatus(s)}
-                                className="h-7 px-2.5 rounded-[2px] border border-[#2A3040] text-[11px] font-mono hover:bg-[#1E2330] cursor-pointer"
+                                className="h-7 px-2.5 rounded-[2px] border border-[#CBD5E1] dark:border-[#2A3040] text-[11px] font-mono text-[#334155] dark:text-[#CBD5E1] hover:bg-[#F1F5F9] dark:hover:bg-[#1E2330] cursor-pointer"
                               >
                                 {s.status === 'suspended' ? 'Restore' : 'Suspend'}
                               </button>
@@ -974,7 +1062,7 @@ export function AdminPortalView() {
                                 type="button"
                                 onClick={() => deleteSupplier(s)}
                                 aria-label={`Delete supplier ${s.companyName}`}
-                                className="h-7 w-7 rounded-[2px] border border-[#2A3040] inline-flex items-center justify-center text-[#94A3B8] hover:text-[#F87171] cursor-pointer"
+                                className="h-7 w-7 rounded-[2px] border border-[#CBD5E1] dark:border-[#2A3040] inline-flex items-center justify-center text-[#64748B] dark:text-[#94A3B8] hover:text-[#DC2626] dark:hover:text-[#F87171] cursor-pointer"
                               >
                                 <Trash2 className="w-3.5 h-3.5" />
                               </button>
@@ -1000,10 +1088,10 @@ export function AdminPortalView() {
           )}
 
           {tab === 'orders' && (
-            <section className="rounded-[3px] bg-[#13161E] border border-[#242936] overflow-x-auto">
+            <section className="rounded-[3px] bg-white dark:bg-[#13161E] border border-[#E2E8F0] dark:border-[#242936] overflow-x-auto">
               <table className="w-full text-left border-collapse text-xs">
                 <thead>
-                  <tr className="border-b border-[#242936] bg-[#0F1219] text-[10px] font-mono uppercase tracking-wider text-[#8491A3]">
+                  <tr className="border-b border-[#E2E8F0] dark:border-[#242936] bg-[#F8FAFC] dark:bg-[#0F1219] text-[10px] font-mono uppercase tracking-wider text-[#64748B] dark:text-[#8491A3]">
                     <th className="py-2.5 px-4 font-medium">Order</th>
                     <th className="py-2.5 px-3 font-medium">Customer</th>
                     <th className="py-2.5 px-3 font-medium text-right">Total</th>
@@ -1012,21 +1100,21 @@ export function AdminPortalView() {
                     <th className="py-2.5 px-4 font-medium">Tracking Note</th>
                   </tr>
                 </thead>
-                <tbody className="divide-y divide-[#1E2330]">
+                <tbody className="divide-y divide-[#E2E8F0] dark:divide-[#1E2330]">
                   {orders.map((ord) => (
-                    <tr key={ord.id} className="hover:bg-[#191D28]">
+                    <tr key={ord.id} className="hover:bg-[#F1F5F9] dark:hover:bg-[#191D28]">
                       <td className="py-3 px-4">
-                        <p className="font-mono text-white">{ord.orderNumber}</p>
+                        <p className="font-mono text-[#0F172A] dark:text-white">{ord.orderNumber}</p>
                         <p className="text-[11px] text-[#64748B]">
                           {new Date(ord.createdAt).toLocaleDateString('en-IN')} · {ord.items.length}{' '}
                           items
                         </p>
                       </td>
                       <td className="py-3 px-3">
-                        <p className="text-[#E2E8F0]">{ord.shippingName}</p>
+                        <p className="text-[#0F172A] dark:text-[#E2E8F0]">{ord.shippingName}</p>
                         <p className="text-[11px] text-[#64748B]">{ord.shippingCity}</p>
                       </td>
-                      <td className="py-3 px-3 text-right font-mono tabular-nums text-white">
+                      <td className="py-3 px-3 text-right font-mono tabular-nums text-[#0F172A] dark:text-white">
                         {formatCurrency(ord.totalMinor)}
                       </td>
                       <td className="py-3 px-3">
@@ -1035,7 +1123,7 @@ export function AdminPortalView() {
                           onChange={(e) =>
                             updateOrderStatus(ord, { paymentStatus: e.target.value })
                           }
-                          className="h-7 px-2 rounded-[2px] bg-[#0B0D12] border border-[#2A3040] text-[11px] font-mono text-[#E2E8F0]"
+                          className={SELECT_COMPACT}
                         >
                           <option value="paid">paid</option>
                           <option value="cod_pending">cod_pending</option>
@@ -1048,7 +1136,7 @@ export function AdminPortalView() {
                           onChange={(e) =>
                             updateOrderStatus(ord, { fulfilmentStatus: e.target.value })
                           }
-                          className="h-7 px-2 rounded-[2px] bg-[#0B0D12] border border-[#2A3040] text-[11px] font-mono text-[#E2E8F0]"
+                          className={SELECT_COMPACT}
                         >
                           <option value="confirmed">confirmed</option>
                           <option value="processing">processing</option>
@@ -1066,7 +1154,7 @@ export function AdminPortalView() {
                               setTrackingDrafts((prev) => ({ ...prev, [ord.id]: e.target.value }))
                             }
                             placeholder="AWB / status note"
-                            className="h-7 flex-1 min-w-0 px-2 rounded-[2px] bg-[#0B0D12] border border-[#2A3040] text-[11px] text-[#E2E8F0] focus:outline-none focus:border-[#3B82F6]"
+                            className="h-7 flex-1 min-w-0 px-2 rounded-[2px] bg-white dark:bg-[#0B0D12] border border-[#CBD5E1] dark:border-[#2A3040] text-[11px] text-[#0F172A] dark:text-[#E2E8F0] focus:outline-none focus:border-[#2563EB] dark:focus:border-[#3B82F6]"
                           />
                           <button
                             type="button"
@@ -1079,7 +1167,7 @@ export function AdminPortalView() {
                                 ).trim(),
                               })
                             }
-                            className="h-7 px-2 rounded-[2px] border border-[#2A3040] text-[10px] font-mono text-[#CBD5E1] hover:bg-[#1E2330] cursor-pointer"
+                            className="h-7 px-2 rounded-[2px] border border-[#CBD5E1] dark:border-[#2A3040] text-[10px] font-mono text-[#334155] dark:text-[#CBD5E1] hover:bg-[#F1F5F9] dark:hover:bg-[#1E2330] cursor-pointer"
                           >
                             Save
                           </button>
@@ -1100,10 +1188,10 @@ export function AdminPortalView() {
           )}
 
           {tab === 'users' && (
-            <section className="rounded-[3px] bg-[#13161E] border border-[#242936] overflow-x-auto">
+            <section className="rounded-[3px] bg-white dark:bg-[#13161E] border border-[#E2E8F0] dark:border-[#242936] overflow-x-auto">
               <table className="w-full text-left border-collapse text-xs">
                 <thead>
-                  <tr className="border-b border-[#242936] bg-[#0F1219] text-[10px] font-mono uppercase tracking-wider text-[#8491A3]">
+                  <tr className="border-b border-[#E2E8F0] dark:border-[#242936] bg-[#F8FAFC] dark:bg-[#0F1219] text-[10px] font-mono uppercase tracking-wider text-[#64748B] dark:text-[#8491A3]">
                     <th className="py-2.5 px-4 font-medium">User / Email</th>
                     <th className="py-2.5 px-3 font-medium">Provider</th>
                     <th className="py-2.5 px-3 font-medium text-right">Orders</th>
@@ -1111,17 +1199,17 @@ export function AdminPortalView() {
                     <th className="py-2.5 px-4 font-medium">Role</th>
                   </tr>
                 </thead>
-                <tbody className="divide-y divide-[#1E2330]">
+                <tbody className="divide-y divide-[#E2E8F0] dark:divide-[#1E2330]">
                   {usersList.map((u) => (
-                    <tr key={u.id} className="hover:bg-[#191D28]">
+                    <tr key={u.id} className="hover:bg-[#F1F5F9] dark:hover:bg-[#191D28]">
                       <td className="py-3 px-4">
-                        <p className="font-medium text-white">{u.name}</p>
+                        <p className="font-medium text-[#0F172A] dark:text-white">{u.name}</p>
                         <p className="font-mono text-[11px] text-[#64748B]">
                           {u.email}
                           {u.supplierCompany ? ` · ${u.supplierCompany}` : ''}
                         </p>
                       </td>
-                      <td className="py-3 px-3 font-mono text-[11px] uppercase text-[#94A3B8]">
+                      <td className="py-3 px-3 font-mono text-[11px] uppercase text-[#64748B] dark:text-[#94A3B8]">
                         {u.authProvider}
                       </td>
                       <td className="py-3 px-3 text-right font-mono tabular-nums">
@@ -1136,7 +1224,7 @@ export function AdminPortalView() {
                             value={u.role}
                             disabled={u.id === user.id}
                             onChange={(e) => updateUserRole(u, e.target.value)}
-                            className="h-7 px-2 rounded-[2px] bg-[#0B0D12] border border-[#2A3040] text-[11px] font-mono text-[#E2E8F0] disabled:opacity-50"
+                            className={`${SELECT_COMPACT} disabled:opacity-50`}
                           >
                             <option value="customer">customer</option>
                             <option value="supplier">supplier</option>
@@ -1149,7 +1237,7 @@ export function AdminPortalView() {
                               setResetPassword('');
                             }}
                             aria-label={`Reset password for ${u.email}`}
-                            className="h-7 w-7 rounded-[2px] border border-[#2A3040] inline-flex items-center justify-center text-[#94A3B8] hover:text-white cursor-pointer"
+                            className="h-7 w-7 rounded-[2px] border border-[#CBD5E1] dark:border-[#2A3040] inline-flex items-center justify-center text-[#64748B] dark:text-[#94A3B8] hover:text-[#0F172A] dark:hover:text-white cursor-pointer"
                           >
                             <KeyRound className="w-3.5 h-3.5" />
                           </button>
@@ -1163,10 +1251,10 @@ export function AdminPortalView() {
           )}
 
           {tab === 'payments' && (
-            <section className="rounded-[3px] bg-[#13161E] border border-[#242936] overflow-x-auto">
+            <section className="rounded-[3px] bg-white dark:bg-[#13161E] border border-[#E2E8F0] dark:border-[#242936] overflow-x-auto">
               <table className="w-full text-left border-collapse text-xs">
                 <thead>
-                  <tr className="border-b border-[#242936] bg-[#0F1219] text-[10px] font-mono uppercase tracking-wider text-[#8491A3]">
+                  <tr className="border-b border-[#E2E8F0] dark:border-[#242936] bg-[#F8FAFC] dark:bg-[#0F1219] text-[10px] font-mono uppercase tracking-wider text-[#64748B] dark:text-[#8491A3]">
                     <th className="py-2.5 px-4 font-medium">Gateway Order ID</th>
                     <th className="py-2.5 px-3 font-medium">Customer</th>
                     <th className="py-2.5 px-3 font-medium">Status</th>
@@ -1174,7 +1262,7 @@ export function AdminPortalView() {
                     <th className="py-2.5 px-4 font-medium">Date</th>
                   </tr>
                 </thead>
-                <tbody className="divide-y divide-[#1E2330]">
+                <tbody className="divide-y divide-[#E2E8F0] dark:divide-[#1E2330]">
                   {payments.length === 0 ? (
                     <tr>
                       <td colSpan={5} className="py-12 text-center text-[#64748B]">
@@ -1183,9 +1271,9 @@ export function AdminPortalView() {
                     </tr>
                   ) : (
                     payments.map((pay) => (
-                      <tr key={pay.id} className="hover:bg-[#191D28]">
+                      <tr key={pay.id} className="hover:bg-[#F1F5F9] dark:hover:bg-[#191D28]">
                         <td className="py-3 px-4 font-mono text-[11px]">
-                          <p className="text-white">{pay.providerOrderId}</p>
+                          <p className="text-[#0F172A] dark:text-white">{pay.providerOrderId}</p>
                           <p className="text-[#64748B]">
                             {pay.orderNumber || 'No order'} · {pay.provider}
                           </p>
@@ -1198,10 +1286,10 @@ export function AdminPortalView() {
                           {pay.status}
                           {pay.failureReason ? ` (${pay.failureReason})` : ''}
                         </td>
-                        <td className="py-3 px-3 text-right font-mono tabular-nums text-white">
+                        <td className="py-3 px-3 text-right font-mono tabular-nums text-[#0F172A] dark:text-white">
                           {formatCurrency(pay.amountMinor)}
                         </td>
-                        <td className="py-3 px-4 font-mono text-[11px] text-[#94A3B8]">
+                        <td className="py-3 px-4 font-mono text-[11px] text-[#64748B] dark:text-[#94A3B8]">
                           {new Date(pay.createdAt).toLocaleString('en-IN')}
                         </td>
                       </tr>
@@ -1213,22 +1301,24 @@ export function AdminPortalView() {
           )}
 
           {tab === 'subscribers' && (
-            <section className="rounded-[3px] bg-[#13161E] border border-[#242936] overflow-x-auto">
+            <section className="rounded-[3px] bg-white dark:bg-[#13161E] border border-[#E2E8F0] dark:border-[#242936] overflow-x-auto">
               <table className="w-full text-left border-collapse text-xs">
                 <thead>
-                  <tr className="border-b border-[#242936] bg-[#0F1219] text-[10px] font-mono uppercase tracking-wider text-[#8491A3]">
+                  <tr className="border-b border-[#E2E8F0] dark:border-[#242936] bg-[#F8FAFC] dark:bg-[#0F1219] text-[10px] font-mono uppercase tracking-wider text-[#64748B] dark:text-[#8491A3]">
                     <th className="py-2.5 px-4 font-medium">Email</th>
                     <th className="py-2.5 px-3 font-medium">Source</th>
                     <th className="py-2.5 px-3 font-medium">Subscribed</th>
                     <th className="py-2.5 px-4 font-medium text-right">Remove</th>
                   </tr>
                 </thead>
-                <tbody className="divide-y divide-[#1E2330]">
+                <tbody className="divide-y divide-[#E2E8F0] dark:divide-[#1E2330]">
                   {subscribers.map((sub) => (
-                    <tr key={sub.id} className="hover:bg-[#191D28]">
-                      <td className="py-3 px-4 font-mono text-white">{sub.email}</td>
-                      <td className="py-3 px-3 text-[#94A3B8]">{sub.source}</td>
-                      <td className="py-3 px-3 font-mono text-[11px] text-[#94A3B8]">
+                    <tr key={sub.id} className="hover:bg-[#F1F5F9] dark:hover:bg-[#191D28]">
+                      <td className="py-3 px-4 font-mono text-[#0F172A] dark:text-white">
+                        {sub.email}
+                      </td>
+                      <td className="py-3 px-3 text-[#64748B] dark:text-[#94A3B8]">{sub.source}</td>
+                      <td className="py-3 px-3 font-mono text-[11px] text-[#64748B] dark:text-[#94A3B8]">
                         {new Date(sub.subscribedAt).toLocaleDateString('en-IN')}
                       </td>
                       <td className="py-3 px-4 text-right">
@@ -1236,7 +1326,7 @@ export function AdminPortalView() {
                           type="button"
                           onClick={() => deleteSubscriber(sub.id)}
                           aria-label={`Remove ${sub.email}`}
-                          className="h-7 w-7 rounded-[2px] border border-[#2A3040] inline-flex items-center justify-center text-[#94A3B8] hover:text-[#F87171] cursor-pointer"
+                          className="h-7 w-7 rounded-[2px] border border-[#CBD5E1] dark:border-[#2A3040] inline-flex items-center justify-center text-[#64748B] dark:text-[#94A3B8] hover:text-[#DC2626] dark:hover:text-[#F87171] cursor-pointer"
                         >
                           <Trash2 className="w-3.5 h-3.5" />
                         </button>
@@ -1314,16 +1404,18 @@ export function AdminPortalView() {
               ].map((exp) => (
                 <div
                   key={exp.title}
-                  className="p-5 rounded-[3px] bg-[#13161E] border border-[#242936] flex flex-col justify-between gap-4"
+                  className="p-5 rounded-[3px] bg-white dark:bg-[#13161E] border border-[#E2E8F0] dark:border-[#242936] flex flex-col justify-between gap-4"
                 >
                   <div>
-                    <h3 className="font-mono text-xs font-semibold text-white">{exp.title}</h3>
-                    <p className="mt-1.5 text-xs text-[#8491A3]">{exp.desc}</p>
+                    <h3 className="font-mono text-xs font-semibold text-[#0F172A] dark:text-white">
+                      {exp.title}
+                    </h3>
+                    <p className="mt-1.5 text-xs text-[#64748B] dark:text-[#8491A3]">{exp.desc}</p>
                   </div>
                   <button
                     type="button"
                     onClick={exp.onClick}
-                    className="h-8 px-3 rounded-[2px] border border-[#2A3040] text-xs font-mono text-[#E2E8F0] hover:bg-[#1E2330] inline-flex items-center gap-2 w-fit cursor-pointer"
+                    className="h-8 px-3 rounded-[2px] border border-[#CBD5E1] dark:border-[#2A3040] text-xs font-mono text-[#0F172A] dark:text-[#E2E8F0] hover:bg-[#F1F5F9] dark:hover:bg-[#1E2330] inline-flex items-center gap-2 w-fit cursor-pointer"
                   >
                     <Download className="w-3.5 h-3.5" />
                     <span>Download</span>
@@ -1337,44 +1429,48 @@ export function AdminPortalView() {
 
       {/* Review Supplier Submission Modal */}
       {reviewing && (
-        <div className="fixed inset-0 z-50 bg-black/75 flex items-center justify-center p-4">
-          <div className="w-full max-w-lg rounded-[3px] bg-[#13161E] border border-[#2A3040] overflow-hidden">
-            <div className="px-5 py-3.5 border-b border-[#242936] flex items-center justify-between">
+        <div className="fixed inset-0 z-50 bg-black/50 dark:bg-black/75 flex items-center justify-center p-4">
+          <div className="w-full max-w-lg rounded-[3px] bg-white dark:bg-[#13161E] border border-[#CBD5E1] dark:border-[#2A3040] shadow-2xl overflow-hidden">
+            <div className="px-5 py-3.5 border-b border-[#E2E8F0] dark:border-[#242936] flex items-center justify-between">
               <div>
-                <p className="font-mono text-[10px] uppercase tracking-wider text-[#8491A3]">
+                <p className="font-mono text-[10px] uppercase tracking-wider text-[#64748B] dark:text-[#8491A3]">
                   Review Submission · {reviewing.sku}
                 </p>
-                <h3 className="text-sm font-semibold text-white">{reviewing.name}</h3>
+                <h3 className="text-sm font-semibold text-[#0F172A] dark:text-white">
+                  {reviewing.name}
+                </h3>
               </div>
               <button
                 type="button"
                 onClick={() => setReviewing(null)}
-                className="text-[#94A3B8] hover:text-white cursor-pointer"
+                className="text-[#64748B] dark:text-[#94A3B8] hover:text-[#0F172A] dark:hover:text-white cursor-pointer"
               >
                 <X className="w-4 h-4" />
               </button>
             </div>
             <div className="p-5 space-y-4 text-xs">
-              <div className="grid grid-cols-3 gap-3 p-3 rounded-[2px] bg-[#0B0D12] border border-[#1E2330] font-mono">
+              <div className="grid grid-cols-3 gap-3 p-3 rounded-[2px] bg-[#F8FAFC] dark:bg-[#0B0D12] border border-[#E2E8F0] dark:border-[#1E2330] font-mono">
                 <div>
                   <p className="text-[10px] text-[#64748B]">Cost</p>
-                  <p className="text-white tabular-nums">{formatCurrency(reviewing.costMinor)}</p>
+                  <p className="text-[#0F172A] dark:text-white tabular-nums">
+                    {formatCurrency(reviewing.costMinor)}
+                  </p>
                 </div>
                 <div>
                   <p className="text-[10px] text-[#64748B]">Proposed</p>
-                  <p className="text-white tabular-nums">
+                  <p className="text-[#0F172A] dark:text-white tabular-nums">
                     {formatCurrency(reviewing.proposedPriceMinor)}
                   </p>
                 </div>
                 <div>
                   <p className="text-[10px] text-[#64748B]">Stock / MOQ</p>
-                  <p className="text-white tabular-nums">
+                  <p className="text-[#0F172A] dark:text-white tabular-nums">
                     {reviewing.stock} / {reviewing.moq}
                   </p>
                 </div>
               </div>
               <div>
-                <label className="block text-[11px] font-mono text-[#94A3B8] mb-1">
+                <label className="block text-[11px] font-mono text-[#475569] dark:text-[#94A3B8] mb-1">
                   Approved Storefront Retail Price (₹)
                 </label>
                 <input
@@ -1387,7 +1483,7 @@ export function AdminPortalView() {
                 />
               </div>
               <div>
-                <label className="block text-[11px] font-mono text-[#94A3B8] mb-1">
+                <label className="block text-[11px] font-mono text-[#475569] dark:text-[#94A3B8] mb-1">
                   Feedback Note to Supplier
                 </label>
                 <textarea
@@ -1395,10 +1491,10 @@ export function AdminPortalView() {
                   value={reviewNote}
                   onChange={(e) => setReviewNote(e.target.value)}
                   placeholder="Optional pricing rationale or requested edits"
-                  className="w-full px-3 py-2 rounded-[2px] bg-[#0B0D12] border border-[#2A3040] text-xs text-[#F1F5F9] focus:outline-none focus:border-[#3B82F6]"
+                  className="w-full px-3 py-2 rounded-[2px] bg-white dark:bg-[#0B0D12] border border-[#CBD5E1] dark:border-[#2A3040] text-xs text-[#0F172A] dark:text-[#F1F5F9] focus:outline-none focus:border-[#2563EB] dark:focus:border-[#3B82F6]"
                 />
               </div>
-              <label className="inline-flex items-center gap-2 text-[#CBD5E1] cursor-pointer">
+              <label className="inline-flex items-center gap-2 text-[#334155] dark:text-[#CBD5E1] cursor-pointer">
                 <input
                   type="checkbox"
                   checked={reviewFeatured}
@@ -1407,12 +1503,12 @@ export function AdminPortalView() {
                 <span>Mark as featured when publishing live</span>
               </label>
             </div>
-            <div className="px-5 py-3.5 border-t border-[#242936] bg-[#0F1219] flex flex-wrap justify-end gap-2">
+            <div className="px-5 py-3.5 border-t border-[#E2E8F0] dark:border-[#242936] bg-[#F8FAFC] dark:bg-[#0F1219] flex flex-wrap justify-end gap-2">
               <button
                 type="button"
                 disabled={reviewBusy}
                 onClick={() => submitReview('reject')}
-                className="h-8 px-3 rounded-[2px] border border-[#EF4444]/40 text-[#FCA5A5] text-[11px] font-mono hover:bg-[#450A0A]/40 cursor-pointer"
+                className="h-8 px-3 rounded-[2px] border border-[#EF4444]/40 text-[#B91C1C] dark:text-[#FCA5A5] text-[11px] font-mono hover:bg-[#FEF2F2] dark:hover:bg-[#450A0A]/40 cursor-pointer"
               >
                 Reject
               </button>
@@ -1420,7 +1516,7 @@ export function AdminPortalView() {
                 type="button"
                 disabled={reviewBusy}
                 onClick={() => submitReview('request_changes')}
-                className="h-8 px-3 rounded-[2px] border border-[#F59E0B]/40 text-[#FCD34D] text-[11px] font-mono hover:bg-[#451A03]/40 cursor-pointer"
+                className="h-8 px-3 rounded-[2px] border border-[#F59E0B]/40 text-[#B45309] dark:text-[#FCD34D] text-[11px] font-mono hover:bg-[#FFFBEB] dark:hover:bg-[#451A03]/40 cursor-pointer"
               >
                 Request Changes
               </button>
@@ -1428,7 +1524,7 @@ export function AdminPortalView() {
                 type="button"
                 disabled={reviewBusy}
                 onClick={() => submitReview('approve')}
-                className="h-8 px-3 rounded-[2px] border border-[#3B82F6]/40 text-[#93C5FD] text-[11px] font-mono hover:bg-[#172554]/50 cursor-pointer"
+                className="h-8 px-3 rounded-[2px] border border-[#3B82F6]/40 text-[#1D4ED8] dark:text-[#93C5FD] text-[11px] font-mono hover:bg-[#EFF6FF] dark:hover:bg-[#172554]/50 cursor-pointer"
               >
                 Approve Only
               </button>
@@ -1447,26 +1543,26 @@ export function AdminPortalView() {
 
       {/* Create Supplier Modal */}
       {newSupplierOpen && (
-        <div className="fixed inset-0 z-50 bg-black/75 flex items-center justify-center p-4">
+        <div className="fixed inset-0 z-50 bg-black/50 dark:bg-black/75 flex items-center justify-center p-4">
           <form
             onSubmit={handleCreateSupplier}
-            className="w-full max-w-md rounded-[3px] bg-[#13161E] border border-[#2A3040] overflow-hidden"
+            className="w-full max-w-md rounded-[3px] bg-white dark:bg-[#13161E] border border-[#CBD5E1] dark:border-[#2A3040] shadow-2xl overflow-hidden"
           >
-            <div className="px-5 py-3.5 border-b border-[#242936] flex items-center justify-between">
-              <h3 className="font-mono text-xs uppercase tracking-wider text-white">
+            <div className="px-5 py-3.5 border-b border-[#E2E8F0] dark:border-[#242936] flex items-center justify-between">
+              <h3 className="font-mono text-xs uppercase tracking-wider text-[#0F172A] dark:text-white">
                 Provision Supplier Account
               </h3>
               <button
                 type="button"
                 onClick={() => setNewSupplierOpen(false)}
-                className="text-[#94A3B8] hover:text-white cursor-pointer"
+                className="text-[#64748B] dark:text-[#94A3B8] hover:text-[#0F172A] dark:hover:text-white cursor-pointer"
               >
                 <X className="w-4 h-4" />
               </button>
             </div>
             <div className="p-5 space-y-3">
               <div>
-                <label className="block text-[11px] font-mono text-[#94A3B8] mb-1">
+                <label className="block text-[11px] font-mono text-[#475569] dark:text-[#94A3B8] mb-1">
                   Company Name
                 </label>
                 <input
@@ -1477,7 +1573,7 @@ export function AdminPortalView() {
                 />
               </div>
               <div>
-                <label className="block text-[11px] font-mono text-[#94A3B8] mb-1">
+                <label className="block text-[11px] font-mono text-[#475569] dark:text-[#94A3B8] mb-1">
                   Contact Name
                 </label>
                 <input
@@ -1488,7 +1584,7 @@ export function AdminPortalView() {
                 />
               </div>
               <div>
-                <label className="block text-[11px] font-mono text-[#94A3B8] mb-1">
+                <label className="block text-[11px] font-mono text-[#475569] dark:text-[#94A3B8] mb-1">
                   Login Email
                 </label>
                 <input
@@ -1500,7 +1596,7 @@ export function AdminPortalView() {
                 />
               </div>
               <div>
-                <label className="block text-[11px] font-mono text-[#94A3B8] mb-1">
+                <label className="block text-[11px] font-mono text-[#475569] dark:text-[#94A3B8] mb-1">
                   Initial Password (min 8 chars)
                 </label>
                 <input
@@ -1514,7 +1610,9 @@ export function AdminPortalView() {
               </div>
               <div className="grid grid-cols-2 gap-3">
                 <div>
-                  <label className="block text-[11px] font-mono text-[#94A3B8] mb-1">City</label>
+                  <label className="block text-[11px] font-mono text-[#475569] dark:text-[#94A3B8] mb-1">
+                    City
+                  </label>
                   <input
                     value={supForm.warehouseCity}
                     onChange={(e) => setSupForm((s) => ({ ...s, warehouseCity: e.target.value }))}
@@ -1522,7 +1620,9 @@ export function AdminPortalView() {
                   />
                 </div>
                 <div>
-                  <label className="block text-[11px] font-mono text-[#94A3B8] mb-1">GST</label>
+                  <label className="block text-[11px] font-mono text-[#475569] dark:text-[#94A3B8] mb-1">
+                    GST
+                  </label>
                   <input
                     value={supForm.gstNumber}
                     onChange={(e) => setSupForm((s) => ({ ...s, gstNumber: e.target.value }))}
@@ -1531,11 +1631,11 @@ export function AdminPortalView() {
                 </div>
               </div>
             </div>
-            <div className="px-5 py-3 border-t border-[#242936] bg-[#0F1219] flex justify-end gap-2">
+            <div className="px-5 py-3 border-t border-[#E2E8F0] dark:border-[#242936] bg-[#F8FAFC] dark:bg-[#0F1219] flex justify-end gap-2">
               <button
                 type="button"
                 onClick={() => setNewSupplierOpen(false)}
-                className="h-8 px-3 rounded-[2px] border border-[#2A3040] text-xs text-[#CBD5E1] cursor-pointer"
+                className="h-8 px-3 rounded-[2px] border border-[#CBD5E1] dark:border-[#2A3040] text-xs text-[#334155] dark:text-[#CBD5E1] hover:bg-[#F1F5F9] dark:hover:bg-[#1E2330] cursor-pointer"
               >
                 Cancel
               </button>
@@ -1553,27 +1653,29 @@ export function AdminPortalView() {
 
       {/* Reset User Password Modal */}
       {resetTarget && (
-        <div className="fixed inset-0 z-50 bg-black/75 flex items-center justify-center p-4">
+        <div className="fixed inset-0 z-50 bg-black/50 dark:bg-black/75 flex items-center justify-center p-4">
           <form
             onSubmit={handleResetUserPassword}
-            className="w-full max-w-sm rounded-[3px] bg-[#13161E] border border-[#2A3040] overflow-hidden"
+            className="w-full max-w-sm rounded-[3px] bg-white dark:bg-[#13161E] border border-[#CBD5E1] dark:border-[#2A3040] shadow-2xl overflow-hidden"
           >
-            <div className="px-5 py-3.5 border-b border-[#242936] flex items-center justify-between">
-              <h3 className="font-mono text-xs uppercase tracking-wider text-white">
+            <div className="px-5 py-3.5 border-b border-[#E2E8F0] dark:border-[#242936] flex items-center justify-between">
+              <h3 className="font-mono text-xs uppercase tracking-wider text-[#0F172A] dark:text-white">
                 Set Password
               </h3>
               <button
                 type="button"
                 onClick={() => setResetTarget(null)}
-                className="text-[#94A3B8] hover:text-white cursor-pointer"
+                className="text-[#64748B] dark:text-[#94A3B8] hover:text-[#0F172A] dark:hover:text-white cursor-pointer"
               >
                 <X className="w-4 h-4" />
               </button>
             </div>
             <div className="p-5 space-y-3">
-              <p className="text-xs text-[#94A3B8] font-mono break-all">{resetTarget.email}</p>
+              <p className="text-xs text-[#64748B] dark:text-[#94A3B8] font-mono break-all">
+                {resetTarget.email}
+              </p>
               <div>
-                <label className="block text-[11px] font-mono text-[#94A3B8] mb-1">
+                <label className="block text-[11px] font-mono text-[#475569] dark:text-[#94A3B8] mb-1">
                   New Password (min 8 chars)
                 </label>
                 <input
@@ -1586,11 +1688,11 @@ export function AdminPortalView() {
                 />
               </div>
             </div>
-            <div className="px-5 py-3 border-t border-[#242936] bg-[#0F1219] flex justify-end gap-2">
+            <div className="px-5 py-3 border-t border-[#E2E8F0] dark:border-[#242936] bg-[#F8FAFC] dark:bg-[#0F1219] flex justify-end gap-2">
               <button
                 type="button"
                 onClick={() => setResetTarget(null)}
-                className="h-8 px-3 rounded-[2px] border border-[#2A3040] text-xs text-[#CBD5E1] cursor-pointer"
+                className="h-8 px-3 rounded-[2px] border border-[#CBD5E1] dark:border-[#2A3040] text-xs text-[#334155] dark:text-[#CBD5E1] hover:bg-[#F1F5F9] dark:hover:bg-[#1E2330] cursor-pointer"
               >
                 Cancel
               </button>

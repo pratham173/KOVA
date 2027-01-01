@@ -49,6 +49,7 @@ import { getPublicPaymentConfig, issueSandboxSignedCallback } from './razorpay.t
 import { applyPublicCatalogCache, applyPublicConfigCache } from './cacheHeaders.ts';
 import { supplierRouter } from './supplierRoutes.ts';
 import { adminExtendedRouter } from './adminExtendedRoutes.ts';
+import { chatRouter } from './chatRoutes.ts';
 
 export const apiRouter = express.Router();
 
@@ -1594,7 +1595,8 @@ apiRouter.delete('/admin/newsletter/:id', requireAdmin, async (req, res) => {
   }
 });
 
-// Mount dedicated Supplier Portal and Extended Admin Portal routers
+// Mount dedicated Supplier Portal, Extended Admin Portal, and Studio Guide Chatbot routers
 apiRouter.use('/supplier', supplierRouter);
 apiRouter.use('/admin', adminExtendedRouter);
+apiRouter.use('/chat', chatRouter);
 

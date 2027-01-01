@@ -5,7 +5,7 @@ import { formatCurrency } from '../../lib/commerce';
 import type { Category, Product } from '../../types/store';
 
 const INPUT =
-  'w-full h-9 px-3 rounded-[2px] bg-[#0B0D12] border border-[#2A3040] text-xs text-[#F1F5F9] placeholder:text-[#64748B] focus:outline-none focus:border-[#3B82F6] font-sans';
+  'w-full h-9 px-3 rounded-[2px] bg-white dark:bg-[#0B0D12] border border-[#CBD5E1] dark:border-[#2A3040] text-xs text-[#0F172A] dark:text-[#F1F5F9] placeholder:text-[#94A3B8] dark:placeholder:text-[#64748B] focus:outline-none focus:border-[#2563EB] dark:focus:border-[#3B82F6] font-sans';
 
 interface AdminCatalogSectionProps {
   mode: 'products' | 'categories';
@@ -193,27 +193,27 @@ export function AdminCatalogSection({
   if (mode === 'categories') {
     return (
       <div className="grid grid-cols-1 lg:grid-cols-[1fr_340px] gap-5">
-        <div className="rounded-[3px] bg-[#13161E] border border-[#242936] overflow-x-auto">
+        <div className="rounded-[3px] bg-white dark:bg-[#13161E] border border-[#E2E8F0] dark:border-[#242936] overflow-x-auto">
           <table className="w-full text-left border-collapse text-xs">
             <thead>
-              <tr className="border-b border-[#242936] bg-[#0F1219] text-[10px] font-mono uppercase tracking-wider text-[#8491A3]">
+              <tr className="border-b border-[#E2E8F0] dark:border-[#242936] bg-[#F8FAFC] dark:bg-[#0F1219] text-[10px] font-mono uppercase tracking-wider text-[#64748B] dark:text-[#8491A3]">
                 <th className="py-2.5 px-4 font-medium">Order</th>
                 <th className="py-2.5 px-3 font-medium">Name / Slug</th>
                 <th className="py-2.5 px-3 font-medium text-right">Products</th>
                 <th className="py-2.5 px-4 font-medium text-right">Actions</th>
               </tr>
             </thead>
-            <tbody className="divide-y divide-[#1E2330]">
+            <tbody className="divide-y divide-[#E2E8F0] dark:divide-[#1E2330]">
               {categories.map((cat) => (
-                <tr key={cat.id} className="hover:bg-[#191D28]">
-                  <td className="py-3 px-4 font-mono tabular-nums text-[#94A3B8]">
+                <tr key={cat.id} className="hover:bg-[#F1F5F9] dark:hover:bg-[#191D28]">
+                  <td className="py-3 px-4 font-mono tabular-nums text-[#64748B] dark:text-[#94A3B8]">
                     {cat.sortOrder}
                   </td>
                   <td className="py-3 px-3">
-                    <p className="font-medium text-[#F1F5F9]">{cat.name}</p>
+                    <p className="font-medium text-[#0F172A] dark:text-[#F1F5F9]">{cat.name}</p>
                     <p className="font-mono text-[11px] text-[#64748B]">{cat.slug}</p>
                   </td>
-                  <td className="py-3 px-3 text-right font-mono tabular-nums">
+                  <td className="py-3 px-3 text-right font-mono tabular-nums text-[#0F172A] dark:text-[#E2E8F0]">
                     {cat.productCount}
                   </td>
                   <td className="py-3 px-4 text-right whitespace-nowrap">
@@ -227,7 +227,7 @@ export function AdminCatalogSection({
                           sortOrder: String(cat.sortOrder),
                         })
                       }
-                      className="h-7 px-2.5 mr-1.5 rounded-[2px] border border-[#2A3040] text-[11px] text-[#CBD5E1] hover:bg-[#1E2330] cursor-pointer"
+                      className="h-7 px-2.5 mr-1.5 rounded-[2px] border border-[#CBD5E1] dark:border-[#2A3040] text-[11px] text-[#334155] dark:text-[#CBD5E1] hover:bg-[#F1F5F9] dark:hover:bg-[#1E2330] cursor-pointer"
                     >
                       Edit
                     </button>
@@ -235,7 +235,7 @@ export function AdminCatalogSection({
                       type="button"
                       onClick={() => deleteCategory(cat.id)}
                       aria-label={`Delete ${cat.name}`}
-                      className="h-7 w-7 rounded-[2px] border border-[#2A3040] inline-flex items-center justify-center text-[#94A3B8] hover:text-[#F87171] cursor-pointer"
+                      className="h-7 w-7 rounded-[2px] border border-[#CBD5E1] dark:border-[#2A3040] inline-flex items-center justify-center text-[#64748B] dark:text-[#94A3B8] hover:text-[#DC2626] dark:hover:text-[#F87171] cursor-pointer"
                     >
                       <Trash2 className="w-3.5 h-3.5" />
                     </button>
@@ -248,24 +248,24 @@ export function AdminCatalogSection({
 
         <form
           onSubmit={saveCategory}
-          className="rounded-[3px] bg-[#13161E] border border-[#242936] p-5 space-y-4 h-fit"
+          className="rounded-[3px] bg-white dark:bg-[#13161E] border border-[#E2E8F0] dark:border-[#242936] p-5 space-y-4 h-fit"
         >
           <div className="flex items-center justify-between">
-            <h3 className="text-xs font-mono uppercase tracking-wider text-[#E2E8F0]">
+            <h3 className="text-xs font-mono uppercase tracking-wider text-[#0F172A] dark:text-[#E2E8F0]">
               {catForm.id ? 'Edit Category' : 'New Category'}
             </h3>
             {catForm.id && (
               <button
                 type="button"
                 onClick={() => setCatForm({ id: null, name: '', description: '', sortOrder: '0' })}
-                className="text-[11px] text-[#94A3B8] hover:text-white cursor-pointer"
+                className="text-[11px] text-[#64748B] dark:text-[#94A3B8] hover:text-[#0F172A] dark:hover:text-white cursor-pointer"
               >
                 Reset
               </button>
             )}
           </div>
           <div>
-            <label className="block text-[11px] text-[#94A3B8] mb-1">Name</label>
+            <label className="block text-[11px] text-[#475569] dark:text-[#94A3B8] mb-1">Name</label>
             <input
               type="text"
               required
@@ -275,16 +275,20 @@ export function AdminCatalogSection({
             />
           </div>
           <div>
-            <label className="block text-[11px] text-[#94A3B8] mb-1">Description</label>
+            <label className="block text-[11px] text-[#475569] dark:text-[#94A3B8] mb-1">
+              Description
+            </label>
             <textarea
               rows={3}
               value={catForm.description}
               onChange={(e) => setCatForm((c) => ({ ...c, description: e.target.value }))}
-              className="w-full px-3 py-2 rounded-[2px] bg-[#0B0D12] border border-[#2A3040] text-xs text-[#F1F5F9] focus:outline-none focus:border-[#3B82F6]"
+              className="w-full px-3 py-2 rounded-[2px] bg-white dark:bg-[#0B0D12] border border-[#CBD5E1] dark:border-[#2A3040] text-xs text-[#0F172A] dark:text-[#F1F5F9] focus:outline-none focus:border-[#2563EB] dark:focus:border-[#3B82F6]"
             />
           </div>
           <div>
-            <label className="block text-[11px] text-[#94A3B8] mb-1">Sort Order</label>
+            <label className="block text-[11px] text-[#475569] dark:text-[#94A3B8] mb-1">
+              Sort Order
+            </label>
             <input
               type="number"
               min="0"
@@ -308,7 +312,9 @@ export function AdminCatalogSection({
   return (
     <div className="space-y-4">
       <div className="flex items-center justify-between">
-        <p className="text-xs font-mono text-[#94A3B8]">{products.length} catalogue SKUs</p>
+        <p className="text-xs font-mono text-[#64748B] dark:text-[#94A3B8]">
+          {products.length} catalogue SKUs
+        </p>
         <button
           type="button"
           onClick={openNewProduct}
@@ -319,10 +325,10 @@ export function AdminCatalogSection({
         </button>
       </div>
 
-      <div className="rounded-[3px] bg-[#13161E] border border-[#242936] overflow-x-auto">
+      <div className="rounded-[3px] bg-white dark:bg-[#13161E] border border-[#E2E8F0] dark:border-[#242936] overflow-x-auto">
         <table className="w-full text-left border-collapse text-xs">
           <thead>
-            <tr className="border-b border-[#242936] bg-[#0F1219] text-[10px] font-mono uppercase tracking-wider text-[#8491A3]">
+            <tr className="border-b border-[#E2E8F0] dark:border-[#242936] bg-[#F8FAFC] dark:bg-[#0F1219] text-[10px] font-mono uppercase tracking-wider text-[#64748B] dark:text-[#8491A3]">
               <th className="py-2.5 px-4 font-medium">Product / SKU</th>
               <th className="py-2.5 px-3 font-medium">Category</th>
               <th className="py-2.5 px-3 font-medium text-right">Price</th>
@@ -331,23 +337,27 @@ export function AdminCatalogSection({
               <th className="py-2.5 px-4 font-medium text-right">Actions</th>
             </tr>
           </thead>
-          <tbody className="divide-y divide-[#1E2330]">
+          <tbody className="divide-y divide-[#E2E8F0] dark:divide-[#1E2330]">
             {products.map((p) => (
-              <tr key={p.id} className="hover:bg-[#191D28]">
+              <tr key={p.id} className="hover:bg-[#F1F5F9] dark:hover:bg-[#191D28]">
                 <td className="py-3 px-4">
-                  <p className="font-medium text-[#F1F5F9]">{p.name}</p>
+                  <p className="font-medium text-[#0F172A] dark:text-[#F1F5F9]">{p.name}</p>
                   <p className="font-mono text-[11px] text-[#64748B]">
                     {p.sku}
                     {p.isFeatured ? ' · Featured' : ''}
                   </p>
                 </td>
-                <td className="py-3 px-3 text-[#94A3B8]">{p.categoryName || '—'}</td>
-                <td className="py-3 px-3 text-right font-mono tabular-nums text-[#F1F5F9]">
+                <td className="py-3 px-3 text-[#475569] dark:text-[#94A3B8]">
+                  {p.categoryName || '—'}
+                </td>
+                <td className="py-3 px-3 text-right font-mono tabular-nums text-[#0F172A] dark:text-[#F1F5F9]">
                   {formatCurrency(p.priceMinor)}
                 </td>
                 <td
                   className={`py-3 px-3 text-right font-mono tabular-nums ${
-                    p.stock <= 5 ? 'text-[#F87171]' : 'text-[#CBD5E1]'
+                    p.stock <= 5
+                      ? 'text-[#DC2626] dark:text-[#F87171]'
+                      : 'text-[#334155] dark:text-[#CBD5E1]'
                   }`}
                 >
                   {p.stock}
@@ -356,7 +366,7 @@ export function AdminCatalogSection({
                   <button
                     type="button"
                     onClick={() => toggleProductVisibility(p)}
-                    className="inline-flex items-center gap-1.5 text-[11px] font-mono cursor-pointer hover:underline"
+                    className="inline-flex items-center gap-1.5 text-[11px] font-mono text-[#0F172A] dark:text-[#E2E8F0] cursor-pointer hover:underline"
                   >
                     <span
                       className={`w-1.5 h-1.5 rounded-full ${
@@ -370,7 +380,7 @@ export function AdminCatalogSection({
                   <button
                     type="button"
                     onClick={() => openEditProduct(p)}
-                    className="h-7 px-2.5 mr-1.5 rounded-[2px] border border-[#2A3040] text-[11px] text-[#CBD5E1] inline-flex items-center gap-1 hover:bg-[#1E2330] cursor-pointer"
+                    className="h-7 px-2.5 mr-1.5 rounded-[2px] border border-[#CBD5E1] dark:border-[#2A3040] text-[11px] text-[#334155] dark:text-[#CBD5E1] inline-flex items-center gap-1 hover:bg-[#F1F5F9] dark:hover:bg-[#1E2330] cursor-pointer"
                   >
                     <Pencil className="w-3 h-3" />
                     <span>Edit</span>
@@ -379,7 +389,7 @@ export function AdminCatalogSection({
                     type="button"
                     onClick={() => deleteProduct(p.id)}
                     aria-label={`Delete ${p.sku}`}
-                    className="h-7 w-7 rounded-[2px] border border-[#2A3040] inline-flex items-center justify-center text-[#94A3B8] hover:text-[#F87171] cursor-pointer"
+                    className="h-7 w-7 rounded-[2px] border border-[#CBD5E1] dark:border-[#2A3040] inline-flex items-center justify-center text-[#64748B] dark:text-[#94A3B8] hover:text-[#DC2626] dark:hover:text-[#F87171] cursor-pointer"
                   >
                     <Trash2 className="w-3.5 h-3.5" />
                   </button>
@@ -391,19 +401,19 @@ export function AdminCatalogSection({
       </div>
 
       {prodModalOpen && (
-        <div className="fixed inset-0 z-50 bg-black/75 flex items-center justify-center p-4">
+        <div className="fixed inset-0 z-50 bg-black/50 dark:bg-black/75 flex items-center justify-center p-4">
           <form
             onSubmit={saveProduct}
-            className="w-full max-w-xl max-h-[90vh] flex flex-col rounded-[3px] bg-[#13161E] border border-[#2A3040] overflow-hidden"
+            className="w-full max-w-xl max-h-[90vh] flex flex-col rounded-[3px] bg-white dark:bg-[#13161E] border border-[#CBD5E1] dark:border-[#2A3040] shadow-2xl overflow-hidden"
           >
-            <div className="px-5 py-3.5 border-b border-[#242936] flex items-center justify-between">
-              <h3 className="font-mono text-xs uppercase tracking-wider text-[#F1F5F9]">
+            <div className="px-5 py-3.5 border-b border-[#E2E8F0] dark:border-[#242936] flex items-center justify-between">
+              <h3 className="font-mono text-xs uppercase tracking-wider text-[#0F172A] dark:text-[#F1F5F9]">
                 {prodForm.id ? 'Edit Storefront SKU' : 'Create Storefront SKU'}
               </h3>
               <button
                 type="button"
                 onClick={() => setProdModalOpen(false)}
-                className="text-[#94A3B8] hover:text-white cursor-pointer"
+                className="text-[#64748B] dark:text-[#94A3B8] hover:text-[#0F172A] dark:hover:text-white cursor-pointer"
               >
                 <X className="w-4 h-4" />
               </button>
@@ -411,7 +421,9 @@ export function AdminCatalogSection({
             <div className="flex-1 overflow-y-auto p-5 space-y-3.5">
               <div className="grid grid-cols-1 sm:grid-cols-3 gap-3">
                 <div className="sm:col-span-2">
-                  <label className="block text-[11px] text-[#94A3B8] mb-1">Name</label>
+                  <label className="block text-[11px] text-[#475569] dark:text-[#94A3B8] mb-1">
+                    Name
+                  </label>
                   <input
                     required
                     value={prodForm.name}
@@ -420,7 +432,9 @@ export function AdminCatalogSection({
                   />
                 </div>
                 <div>
-                  <label className="block text-[11px] text-[#94A3B8] mb-1">SKU</label>
+                  <label className="block text-[11px] text-[#475569] dark:text-[#94A3B8] mb-1">
+                    SKU
+                  </label>
                   <input
                     required
                     value={prodForm.sku}
@@ -431,7 +445,9 @@ export function AdminCatalogSection({
               </div>
               <div className="grid grid-cols-3 gap-3">
                 <div>
-                  <label className="block text-[11px] text-[#94A3B8] mb-1">Category</label>
+                  <label className="block text-[11px] text-[#475569] dark:text-[#94A3B8] mb-1">
+                    Category
+                  </label>
                   <select
                     value={prodForm.categoryId}
                     onChange={(e) => setProdForm((f) => ({ ...f, categoryId: e.target.value }))}
@@ -446,7 +462,9 @@ export function AdminCatalogSection({
                   </select>
                 </div>
                 <div>
-                  <label className="block text-[11px] text-[#94A3B8] mb-1">Price (₹)</label>
+                  <label className="block text-[11px] text-[#475569] dark:text-[#94A3B8] mb-1">
+                    Price (₹)
+                  </label>
                   <input
                     type="number"
                     step="0.01"
@@ -458,7 +476,9 @@ export function AdminCatalogSection({
                   />
                 </div>
                 <div>
-                  <label className="block text-[11px] text-[#94A3B8] mb-1">Stock</label>
+                  <label className="block text-[11px] text-[#475569] dark:text-[#94A3B8] mb-1">
+                    Stock
+                  </label>
                   <input
                     type="number"
                     min="0"
@@ -470,7 +490,9 @@ export function AdminCatalogSection({
                 </div>
               </div>
               <div>
-                <label className="block text-[11px] text-[#94A3B8] mb-1">Summary</label>
+                <label className="block text-[11px] text-[#475569] dark:text-[#94A3B8] mb-1">
+                  Summary
+                </label>
                 <input
                   required
                   value={prodForm.summary}
@@ -479,17 +501,21 @@ export function AdminCatalogSection({
                 />
               </div>
               <div>
-                <label className="block text-[11px] text-[#94A3B8] mb-1">Description</label>
+                <label className="block text-[11px] text-[#475569] dark:text-[#94A3B8] mb-1">
+                  Description
+                </label>
                 <textarea
                   rows={3}
                   required
                   value={prodForm.description}
                   onChange={(e) => setProdForm((f) => ({ ...f, description: e.target.value }))}
-                  className="w-full px-3 py-2 rounded-[2px] bg-[#0B0D12] border border-[#2A3040] text-xs text-[#F1F5F9] focus:outline-none focus:border-[#3B82F6]"
+                  className="w-full px-3 py-2 rounded-[2px] bg-white dark:bg-[#0B0D12] border border-[#CBD5E1] dark:border-[#2A3040] text-xs text-[#0F172A] dark:text-[#F1F5F9] focus:outline-none focus:border-[#2563EB] dark:focus:border-[#3B82F6]"
                 />
               </div>
               <div>
-                <label className="block text-[11px] text-[#94A3B8] mb-1">Image URL</label>
+                <label className="block text-[11px] text-[#475569] dark:text-[#94A3B8] mb-1">
+                  Image URL
+                </label>
                 <input
                   value={prodForm.imageUrl}
                   onChange={(e) => setProdForm((f) => ({ ...f, imageUrl: e.target.value }))}
@@ -498,7 +524,9 @@ export function AdminCatalogSection({
               </div>
               <div className="grid grid-cols-2 gap-3">
                 <div>
-                  <label className="block text-[11px] text-[#94A3B8] mb-1">Materials</label>
+                  <label className="block text-[11px] text-[#475569] dark:text-[#94A3B8] mb-1">
+                    Materials
+                  </label>
                   <input
                     value={prodForm.materials}
                     onChange={(e) => setProdForm((f) => ({ ...f, materials: e.target.value }))}
@@ -506,7 +534,9 @@ export function AdminCatalogSection({
                   />
                 </div>
                 <div>
-                  <label className="block text-[11px] text-[#94A3B8] mb-1">Dimensions</label>
+                  <label className="block text-[11px] text-[#475569] dark:text-[#94A3B8] mb-1">
+                    Dimensions
+                  </label>
                   <input
                     value={prodForm.dimensions}
                     onChange={(e) => setProdForm((f) => ({ ...f, dimensions: e.target.value }))}
@@ -514,7 +544,7 @@ export function AdminCatalogSection({
                   />
                 </div>
               </div>
-              <div className="flex items-center gap-6 pt-1 text-xs text-[#CBD5E1]">
+              <div className="flex items-center gap-6 pt-1 text-xs text-[#334155] dark:text-[#CBD5E1]">
                 <label className="inline-flex items-center gap-2 cursor-pointer">
                   <input
                     type="checkbox"
@@ -533,11 +563,11 @@ export function AdminCatalogSection({
                 </label>
               </div>
             </div>
-            <div className="px-5 py-3 border-t border-[#242936] bg-[#0F1219] flex justify-end gap-2">
+            <div className="px-5 py-3 border-t border-[#E2E8F0] dark:border-[#242936] bg-[#F8FAFC] dark:bg-[#0F1219] flex justify-end gap-2">
               <button
                 type="button"
                 onClick={() => setProdModalOpen(false)}
-                className="h-8 px-3 rounded-[2px] border border-[#2A3040] text-xs text-[#CBD5E1] cursor-pointer"
+                className="h-8 px-3 rounded-[2px] border border-[#CBD5E1] dark:border-[#2A3040] text-xs text-[#334155] dark:text-[#CBD5E1] hover:bg-[#F1F5F9] dark:hover:bg-[#1E2330] cursor-pointer"
               >
                 Cancel
               </button>

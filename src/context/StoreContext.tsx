@@ -142,19 +142,30 @@ export function StoreProvider({ children }: { children: React.ReactNode }) {
     []
   );
 
-  const setTheme = useCallback((next: ThemeMode) => {
-    setThemeState(next);
-    try {
-      localStorage.setItem('kova_theme', next);
-    } catch {
-      // ignore storage issues
-    }
+  const applyThemeDom = useCallback((next: ThemeMode) => {
     if (next === 'dark') {
       document.documentElement.classList.add('dark');
     } else {
       document.documentElement.classList.remove('dark');
     }
+    const color = next === 'dark' ? '#0E0E10' : '#E6E1D8';
+    document.querySelectorAll('meta[name="theme-color"]').forEach((meta) => {
+      meta.setAttribute('content', color);
+    });
   }, []);
+
+  const setTheme = useCallback(
+    (next: ThemeMode) => {
+      setThemeState(next);
+      try {
+        localStorage.setItem('kova_theme', next);
+      } catch {
+        // ignore storage issues
+      }
+      applyThemeDom(next);
+    },
+    [applyThemeDom]
+  );
 
   const toggleTheme = useCallback(() => {
     setThemeState((curr) => {
@@ -164,14 +175,21 @@ export function StoreProvider({ children }: { children: React.ReactNode }) {
       } catch {
         // ignore storage issues
       }
-      if (next === 'dark') {
-        document.documentElement.classList.add('dark');
-      } else {
-        document.documentElement.classList.remove('dark');
-      }
+      applyThemeDom(next);
       return next;
     });
-  }, []);
+  }, [applyThemeDom]);
+
+  useEffect(() => {
+    const onStorage = (e: StorageEvent) => {
+      if (e.key !== 'kova_theme') return;
+      const next: ThemeMode = e.newValue === 'dark' ? 'dark' : 'light';
+      setThemeState(next);
+      applyThemeDom(next);
+    };
+    window.addEventListener('storage', onStorage);
+    return () => window.removeEventListener('storage', onStorage);
+  }, [applyThemeDom]);
 
   const showToast = useCallback(
     (
